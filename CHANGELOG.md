@@ -18,14 +18,15 @@ week). No model change, no migration and no API change: `MODEL_VERSION` stays `1
   bar, with the full name as a tooltip. The kickoff time, Prime Time badge and the Called it,
   Missed and Prediction pending labels no longer wrap mid-word ("8:00 PM / ET").
 - **The booth no longer misstates how the model compares with the market.** It had no market
-  probability to compare against, so it often guessed: 7 of the 8 live comparisons on
-  2026-11-30 were wrong, such as "well ahead of the market" at 74% against a market at 74%, and
-  "well ahead" when the model was 6 points less confident. The fact sheet now carries a "Model
-  vs market" line (more confident, less confident, about as confident, or a different pick),
+  probability to compare against, so it guessed: 10 of the 11 live comparisons on 2026-11-30
+  were wrong, such as "well ahead of the market" at 74% against a market at 74%, and "well
+  ahead" when the model was 6 points less confident. The fact sheet now carries a "Model vs
+  market" line (much more, more, about as, less or much less confident, or a different pick),
   computed from the same de-vigged market probability the site shows beside the model's. The
   prompt tells the booth to follow it, and `check_narration` rejects comparison wording that
-  contradicts it, plus "well ahead" style wording for a gap under 8 points. Stored narrations
-  are re-checked on the next run, so the wrong ones are replaced.
+  contradicts it (including wording about the other team, negated comparisons and "well ahead"
+  for a gap under 8 points). Stored narrations are re-checked on the next run, so the wrong
+  ones on upcoming games are replaced. Rejections are logged as "model vs market wrong".
 
 ## [1.3.0] — 2026-11-19
 

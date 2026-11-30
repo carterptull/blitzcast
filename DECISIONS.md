@@ -1088,18 +1088,24 @@ regular-season booth wording in between ("X at Y", seeds read as poll ranks).
 
 The fact sheet gives the market as a spread ("Georgia favored by 9.5 points"), and the booth
 liked to compare the model with it ("well ahead of the market"). With no market probability to
-compare against, those comparisons were guesses: on 2026-11-30, 7 of the 8 live ones were wrong.
-The sheet now carries a "Model vs market" line, built from `GameFacts.market_home_prob`, the
-de-vigged moneyline probability (spread-derived when no moneyline is usable), which is the same
-number the site shows beside the model's. Under 3 points apart reads as "about as confident",
-otherwise more or less confident; a different pick reads as "pick different teams".
-`check_narration` matches comparison phrases ("more confident than", "ahead of", "below", "in
-line with") against that relation ("than the model" flips the direction), and an intensifier
-("well", "far", "much") needs a gap of 8 points or more. **Why words and not the market's
-percentage:** a percentage on the sheet invites the booth to quote it, and every quoted
-percentage must be the model's. **Thresholds:** 3 and 8 points are judgment calls; the
-disagreement module's gaps are the same numbers, so the booth and the page now agree.
-**Known residual:** a comparison with no target word ("even higher on Georgia") is not matched;
-the prompt rule covers it. **Alternative:** ban comparison wording outright; rejected because
-"the model is more confident than the market" is the most useful thing the booth can say when
-it is true.
+compare against, those comparisons were guesses: on 2026-11-30, 10 of the 11 live ones were
+wrong. The sheet now carries a "Model vs market" line built from `GameFacts.market_home_prob`,
+the de-vigged moneyline probability, which is the same number the site shows beside the
+model's. A moneyline whose favorite disagrees with the narrated spread is not used; the spread
+stands in. Under 3 points apart reads "about as confident", 8 or more reads "much more" or
+"much less", and a different pick reads "pick different teams".
+
+`check_narration` matches comparison phrases ("more confident in X than", "ahead of", "higher
+on X than", "as confident as", "in line with"), including a number before the target ("a
+9.5-point spread"). The claim flips when it is about the model ("than our model") or names the
+other team ("less confident in Texas", when Georgia is the pick). A negated comparison ("no
+more confident than") is rejected as unclear, and an intensifier ("well", "comfortably", "a
+lot") needs 8 points. A bare preposition about the model ("the factors behind the model's
+number") is not a comparison.
+
+**Why words and not the market's percentage:** a percentage on the sheet invites the booth to
+quote it, and every quoted percentage must be the model's. **Thresholds:** 3 and 8 points are
+judgment calls. **Known residual:** a phrase list cannot cover every paraphrase ("the books are
+even higher on Georgia"); the prompt rule and the sheet line cover what the checker misses.
+**Alternative:** ban comparison wording outright; rejected because "the model is more
+confident than the market" is the most useful thing the booth can say when it is true.

@@ -19,6 +19,7 @@ from app.services.narrate import (
     MISMATCH_EXAMPLE_FACTS,
     MISMATCH_EXAMPLE_NARRATION,
     check_narration,
+    reason_category,
 )
 
 
@@ -98,7 +99,7 @@ def test_split_pick_rejects_less_and_same():
     assert not _ok(less, facts)
     assert not _ok(same, facts)
     assert model_vs_market(facts) == "split"
-    assert check_narration(more, facts) is None or "different" not in check_narration(more, facts)
+    assert _ok(more, facts)
 
 
 @pytest.mark.parametrize("market", [0.45, 0.62, 0.7409, 0.82])
@@ -126,7 +127,7 @@ def test_no_line_has_no_relation():
 @pytest.mark.parametrize(
     ("market", "line"),
     [
-        (0.66, "Model vs market: the model is more confident in Georgia than the market."),
+        (0.69, "Model vs market: the model is more confident in Georgia than the market."),
         (0.82, "Model vs market: the model is less confident in Georgia than the market."),
         (0.7409, "Model vs market: the model is about as confident in Georgia as the market."),
     ],
@@ -159,3 +160,148 @@ def test_prompt_tells_the_booth_to_follow_the_model_vs_market_line():
     from app.services.narrate import SYSTEM_PROMPT
 
     assert '"Model vs market" line' in SYSTEM_PROMPT
+
+
+# Review findings: the team named inside the comparison, negation, paraphrases.
+ASM = _team("Texas A&M", "Texas A&M Aggies", "TAMU", "Aggies")
+
+
+def test_naming_the_other_team_flips_the_claim():
+    # Georgia is the pick; less confident in Georgia means more confident in Texas.
+    less_other = "The model puts Georgia at 74%, but it is less confident in Texas than the market."
+    more_other = "The model puts Georgia at 74%, and it is more confident in Texas than the market."
+    assert not _ok(less_other, _facts(market=0.82))
+    assert _ok(more_other, _facts(market=0.82))
+
+
+def test_split_rejects_more_about_the_other_team():
+    facts = _facts(market=0.45, spread=-1.5, p=0.60)
+    text = "The model puts Georgia at 60%, and it is more confident in Texas than the market."
+    assert not _ok(text, facts)
+
+
+@pytest.mark.parametrize(
+    ("text", "market"),
+    [
+        ("The model puts Georgia at 74%, no more confident than the market laying 9.5.", 0.62),
+        ("The model puts Georgia at 74%, which is not below the market laying 9.5 points.", 0.82),
+        ("The model puts Georgia at 74%, which is not in line with the market laying 9.5.", 0.7409),
+        ("The model puts Georgia at 74%, and it isn't ahead of the market laying 9.5.", 0.62),
+    ],
+)
+def test_negated_comparisons_are_rejected(text, market):
+    reason = check_narration(text, _facts(market=market))
+    assert reason is not None
+    assert reason_category(reason) == "model vs market wrong"
+
+
+def test_as_confident_as_needs_a_small_gap():
+    text = "The model puts Georgia at 74%, about as confident in Georgia as the market."
+    assert _ok(text, _facts())
+    assert not _ok(text, _facts(market=0.59))
+
+
+def test_long_and_punctuated_team_names_are_still_checked():
+    facts = GameFacts(
+        sport="CFB", home=ASM, away=TEX, home_win_prob=0.7405, spread_home=9.5, total=None,
+        when="Saturday afternoon", venue=None, is_neutral_site=False, matchup_note=None,
+        last_meeting=None, weather=None, factor_lines=(), market_home_prob=0.7409,
+    )
+    text = (
+        "The model puts Texas A&M at 74%, more confident in the Texas A&M Aggies than "
+        "the market."
+    )
+    assert not _ok(text, facts)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The model puts Georgia at 74%, higher on Georgia than Vegas laying 9.5 points.",
+        "The model likes Georgia at 74%, and it likes Georgia more than the books do.",
+    ],
+)
+def test_paraphrased_overclaims_are_rejected(text):
+    assert not _ok(text, _facts())
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The model puts Georgia at 74%, comfortably ahead of the market laying 9.5 points.",
+        "The model puts Georgia at 74%, a lot more confident than the market laying 9.5 points.",
+        "The model puts Georgia at 74%, substantially more confident than the market laying 9.5.",
+    ],
+)
+def test_more_intensifiers_need_a_big_gap(text):
+    assert not _ok(text, _facts(market=0.70))
+    assert _ok(text, _facts(market=0.62))
+
+
+def test_sheet_says_much_more_for_a_big_gap():
+    assert (
+        "Model vs market: the model is much more confident in Georgia than the market."
+        in render_fact_sheet(_facts(market=0.62))
+    )
+    assert (
+        "Model vs market: the model is much less confident in Georgia than the market."
+        in render_fact_sheet(_facts(market=0.86))
+    )
+
+
+def test_moneyline_that_disagrees_with_the_spread_is_not_used():
+    # Spread: Georgia favored by 0.5; moneyline: Texas 58%. Model: Texas 53%.
+    facts = _facts(market=0.42, spread=0.5, p=0.47)
+    gap = market_gap_points(facts)
+    assert gap is not None and gap > 0
+    assert model_vs_market(facts) == "split"
+
+
+def test_comparison_rejections_have_a_fixed_label():
+    reason = check_narration(
+        "The model puts Georgia at 74%, well ahead of the market laying 9.5 points.", _facts()
+    )
+    assert reason_category(reason) == "model vs market wrong"
+
+
+def test_the_sheets_own_behind_the_models_number_is_not_a_comparison():
+    text = (
+        "Defense is the big reason behind the model's 74% lean on Georgia. "
+        "Georgia is favored by 9.5 points."
+    )
+    for market in (0.7409, 0.82):
+        assert _ok(text, _facts(market=market))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The model puts Georgia at 74%, well ahead of a 9.5-point spread.",
+        "The model puts Georgia at 74%, well above the 9.5-point line.",
+        "The model puts Georgia at 74%, well ahead of where the market has Georgia laying 9.5.",
+        "The model puts Georgia at 74%, more optimistic than the 9.5-point line.",
+    ],
+)
+def test_number_modified_targets_are_checked(text):
+    assert not _ok(text, _facts())
+
+
+def test_still_true_drops_the_stored_sec_overclaim():
+    from app.jobs.predict_week import still_true
+
+    stored = "The model puts Georgia at 74%, well ahead of the market laying 9.5 points."
+    assert not still_true(stored, _facts())
+
+
+def test_nfl_sheet_line_reads_with_an_article():
+    pit = _team("Steelers", "Pittsburgh Steelers", "PIT", None, record="8-3")
+    cle = _team("Browns", "Cleveland Browns", "CLE", None, record="3-8")
+    facts = GameFacts(
+        sport="NFL", home=pit, away=cle, home_win_prob=0.74, spread_home=6.5, total=None,
+        when="Sunday afternoon", venue=None, is_neutral_site=False, matchup_note=None,
+        last_meeting=None, weather=None, factor_lines=(), market_home_prob=0.69,
+    )
+    assert (
+        "Model vs market: the model is more confident in the Steelers than the market."
+        in render_fact_sheet(facts)
+    )

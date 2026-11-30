@@ -20,7 +20,8 @@ from app.services.predictions import (
     season_games_before,
 )
 from data_pipeline.team_names import nickname
-from ml.features import DEFAULT_POSITION_WEIGHT, POSITION_WEIGHTS, _spread_to_prob
+from ml.features import DEFAULT_POSITION_WEIGHT, POSITION_WEIGHTS
+from ml.features import market_home_prob as market_prob_from
 
 ET = ZoneInfo("America/New_York")
 NARRATED_INJURY_STATUSES = {"out", "doubtful"}
@@ -592,8 +593,12 @@ def market_gap_points(facts: GameFacts) -> float | None:
     if facts.spread_home is None:
         return None
     market = facts.market_home_prob
-    if market is None:
-        market = _spread_to_prob(facts.spread_home)
+    spread_says_home = facts.spread_home > 0
+    # A moneyline whose favorite disagrees with the narrated spread is not used.
+    if market is None or (
+        facts.spread_home != 0 and market != 0.5 and (market > 0.5) != spread_says_home
+    ):
+        market = market_prob_from(None, None, facts.spread_home)
     pick_is_home = model_picks_home(facts.home_win_prob)
     model_p = facts.home_win_prob if pick_is_home else 1 - facts.home_win_prob
     market_p = market if pick_is_home else 1 - market
@@ -619,10 +624,15 @@ def _comparison_line(facts: GameFacts) -> str | None:
     if relation is None:
         return None
     pick = model_pick(facts).name
+    # NFL short names are nicknames: "the Steelers".
+    if facts.sport == SPORT_NFL:
+        pick = f"the {pick}"
+    gap = market_gap_points(facts) or 0.0
+    much = "much " if abs(gap) >= COMPARISON_STRONG_PTS else ""
     text = {
         "split": "the model and the market pick different teams",
-        "more": f"the model is more confident in {pick} than the market",
-        "less": f"the model is less confident in {pick} than the market",
+        "more": f"the model is {much}more confident in {pick} than the market",
+        "less": f"the model is {much}less confident in {pick} than the market",
         "same": f"the model is about as confident in {pick} as the market",
     }[relation]
     return f"Model vs market: {text}."

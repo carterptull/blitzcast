@@ -190,8 +190,14 @@ _LOWER_WORD_RE = re.compile(r"\b[a-z][a-z'’]*")
 # "well ahead of the market", "in line with the market". The target after the
 # phrase says which side is compared; "than the model" flips the direction.
 _CMP_ADJ = r"(?:confident|bullish|optimistic|sure|certain)"
-_CMP_GAP = r"(?:\s+[\w.'’]+){0,3}?\s+than"
-_CMP_MORE = rf"more\s+{_CMP_ADJ}{_CMP_GAP}|higher\s+than|ahead\s+of|above|beyond|outpac(?:es|ing)"
+# Up to 6 words between, team names included ("Texas A&M", "Miami (OH)").
+_CMP_WORDS = r"(?:\s+[\w.'’&()-]+){0,6}?"
+_CMP_GAP = rf"{_CMP_WORDS}\s+than"
+_CMP_MORE = (
+    rf"more\s+{_CMP_ADJ}{_CMP_GAP}|(?:higher|bigger|stronger)\s+on{_CMP_GAP}"
+    rf"|(?:likes?|rates?|backs?|loves?){_CMP_WORDS}\s+more\s+than"
+    r"|higher\s+than|ahead\s+of|above|beyond|outpac(?:es|ing)"
+)
 _CMP_LESS = (
     rf"less\s+{_CMP_ADJ}{_CMP_GAP}"
     rf"|more\s+(?:cautious|conservative|skeptical|sceptical|bearish|measured){_CMP_GAP}"
@@ -201,14 +207,24 @@ _CMP_SAME = (
     r"in\s+line\s+with|in\s+(?:lock)?step\s+with|level\s+with|match(?:es|ing)"
     r"|mirror(?:s|ing)|echo(?:es|ing)|track(?:s|ing)|on\s+the\s+same\s+page\s+as"
     r"|right\s+with|close\s+to|(?:about|roughly|nearly|basically)\s+(?:the\s+same\s+as|even\s+with)"
+    rf"|(?:(?:about|roughly|nearly|just|every\s+bit)\s+)?as\s+{_CMP_ADJ}{_CMP_WORDS}\s+as"
 )
 _COMPARISON_RE = re.compile(
-    r"(?P<strong>\b(?:well|far|much|way|significantly|considerably|miles)\s+)?"
+    r"(?P<strong>\b(?:well|far|much|way|significantly|considerably|substantially|comfortably"
+    r"|miles|plenty|a\s+lot|a\s+good\s+bit)\s+)?"
     rf"\b(?:(?P<more>{_CMP_MORE})|(?P<less>{_CMP_LESS})|(?P<same>{_CMP_SAME}))\s+"
-    r"(?:the\s+|a\s+|what\s+the\s+|our\s+)?(?:betting\s+)?"
+    r"(?:the\s+|a\s+|what\s+the\s+|where\s+the\s+|our\s+)?"
+    r"(?:(?:\d+(?:\.\d+)?[\s-]+points?|betting)\s+){0,2}"
     r"(?P<target>market|vegas|books|sportsbooks?|oddsmakers|line(?!\s+of\s+scrimmage)|spread"
-    r"|model)\b",
+    r"|model|numbers|projections?|forecast)\b",
     re.IGNORECASE,
+)
+_CMP_MODEL_TARGETS = {"model", "numbers", "projection", "projections", "forecast"}
+# "the factors behind the model's number": a bare preposition compares only with the market.
+_CMP_PREPOSITION_RE = re.compile(r"above|below|behind|beyond", re.IGNORECASE)
+# A negator in the 3 words before a comparison: "no more confident", "isn't ahead".
+_CMP_NEGATED_RE = re.compile(
+    r"(?:\b(?:not|never|hardly|no)\b(?!\.)|n['’]t\b)(?:\s+\S+){0,2}\s*$", re.IGNORECASE
 )
 _COMPARISON_WORDS = {
     "more": "the model is more confident than the market",
@@ -582,6 +598,10 @@ _CATEGORIES: tuple[tuple[str, str], ...] = (
     (r"betting favorite|favorite is getting points|wrong team is the", "market favorite wrong"),
     (r"model's favorite", "model favorite wrong"),
     (r"^uses no-pick phrase", "no-pick phrase"),
+    (
+        r"^says the model (?:is|and)|^overstates the gap|^negates a model-vs-market",
+        "model vs market wrong",
+    ),
     (r"^names no model pick", "no model pick named"),
 )
 _COMPILED_CATEGORIES = tuple((re.compile(p), label) for p, label in _CATEGORIES)
@@ -1183,6 +1203,21 @@ def unsafe_output(text: str) -> bool:
     return any(not _SCORE_LIST_RE.fullmatch(m.group(0)) for m in _NUMBER_RUN_RE.finditer(norm))
 
 
+def _team_names(team: TeamFacts) -> set[str]:
+    return {n for n in (team.name, team.full_name, team.abbr, team.mascot) if n}
+
+
+def _names_team(snippet: str, team: TeamFacts, besides: TeamFacts) -> bool:
+    """Whether `snippet` names `team`, after removing `besides`' names so
+    "Texas A&M" is not read as "Texas"."""
+    for name in sorted(_team_names(besides), key=len, reverse=True):
+        snippet = re.sub(rf"(?<![\w&]){re.escape(name)}(?![\w&])", " ", snippet)
+    return any(
+        re.search(rf"(?<![\w&]){re.escape(name)}(?![\w&])", snippet)
+        for name in _team_names(team)
+    )
+
+
 def _comparison_reason(text: str, facts: GameFacts) -> str | None:
     """A model-vs-market comparison must match the sheet's "Model vs market"
     line. With no line narrated the market rules above already apply."""
@@ -1190,9 +1225,18 @@ def _comparison_reason(text: str, facts: GameFacts) -> str | None:
     gap = market_gap_points(facts)
     if relation is None or gap is None:
         return None
+    pick = model_pick(facts)
+    other = facts.away if pick is facts.home else facts.home
     for match in _COMPARISON_RE.finditer(text):
+        if _CMP_NEGATED_RE.search(text[max(0, match.start() - 40):match.start()]):
+            return "negates a model-vs-market comparison, state how they compare plainly"
         claim = next(k for k in ("more", "less", "same") if match.group(k))
-        if match.group("target").lower() == "model" and claim != "same":
+        flips = match.group("target").lower() in _CMP_MODEL_TARGETS
+        if flips and _CMP_PREPOSITION_RE.fullmatch(match.group(claim)):
+            continue
+        # Confidence in the other team is the mirror of confidence in the pick.
+        flips ^= _names_team(match.group(0), other, pick)
+        if flips and claim != "same":
             claim = "less" if claim == "more" else "more"
         allowed = "more" if relation == "split" else relation
         if claim != allowed:
