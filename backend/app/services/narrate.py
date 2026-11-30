@@ -216,10 +216,10 @@ _COMPARISON_RE = re.compile(
     r"(?:the\s+|a\s+|what\s+the\s+|where\s+the\s+|our\s+)?"
     r"(?:(?:\d+(?:\.\d+)?[\s-]+points?|betting)\s+){0,2}"
     r"(?P<target>market|vegas|books|sportsbooks?|oddsmakers|line(?!\s+of\s+scrimmage)|spread"
-    r"|model|numbers|projections?|forecast)\b",
+    r"|model|projections?)\b",
     re.IGNORECASE,
 )
-_CMP_MODEL_TARGETS = {"model", "numbers", "projection", "projections", "forecast"}
+_CMP_MODEL_TARGETS = {"model", "projection", "projections"}
 # "the factors behind the model's number": a bare preposition compares only with the market.
 _CMP_PREPOSITION_RE = re.compile(r"above|below|behind|beyond", re.IGNORECASE)
 # A negator in the 3 words before a comparison: "no more confident", "isn't ahead".
@@ -1207,15 +1207,23 @@ def _team_names(team: TeamFacts) -> set[str]:
     return {n for n in (team.name, team.full_name, team.abbr, team.mascot) if n}
 
 
-def _names_team(snippet: str, team: TeamFacts, besides: TeamFacts) -> bool:
-    """Whether `snippet` names `team`, after removing `besides`' names so
-    "Texas A&M" is not read as "Texas"."""
-    for name in sorted(_team_names(besides), key=len, reverse=True):
-        snippet = re.sub(rf"(?<![\w&]){re.escape(name)}(?![\w&])", " ", snippet)
-    return any(
-        re.search(rf"(?<![\w&]){re.escape(name)}(?![\w&])", snippet)
-        for name in _team_names(team)
+def _first_team_named(snippet: str, facts: GameFacts) -> TeamFacts | None:
+    """The team named first in `snippet`. The longest name wins an overlap, so
+    "Texas A&M" is never read as "Texas"."""
+    candidates = sorted(
+        (
+            (m.start(), m.end(), team)
+            for team in (facts.home, facts.away)
+            for name in _team_names(team)
+            for m in re.finditer(rf"(?<![\w&]){re.escape(name)}(?![\w&])", snippet)
+        ),
+        key=lambda c: c[0] - c[1],
     )
+    taken: list[tuple[int, int, TeamFacts]] = []
+    for start, end, team in candidates:
+        if all(end <= s or start >= e for s, e, _ in taken):
+            taken.append((start, end, team))
+    return min(taken, key=lambda c: c[0])[2] if taken else None
 
 
 def _comparison_reason(text: str, facts: GameFacts) -> str | None:
@@ -1226,16 +1234,16 @@ def _comparison_reason(text: str, facts: GameFacts) -> str | None:
     if relation is None or gap is None:
         return None
     pick = model_pick(facts)
-    other = facts.away if pick is facts.home else facts.home
     for match in _COMPARISON_RE.finditer(text):
-        if _CMP_NEGATED_RE.search(text[max(0, match.start() - 40):match.start()]):
-            return "negates a model-vs-market comparison, state how they compare plainly"
         claim = next(k for k in ("more", "less", "same") if match.group(k))
         flips = match.group("target").lower() in _CMP_MODEL_TARGETS
         if flips and _CMP_PREPOSITION_RE.fullmatch(match.group(claim)):
             continue
+        if _CMP_NEGATED_RE.search(text[max(0, match.start() - 40):match.start()]):
+            return "negates a model-vs-market comparison, state how they compare plainly"
         # Confidence in the other team is the mirror of confidence in the pick.
-        flips ^= _names_team(match.group(0), other, pick)
+        named = _first_team_named(match.group(0), facts)
+        flips ^= named is not None and named is not pick
         if flips and claim != "same":
             claim = "less" if claim == "more" else "more"
         allowed = "more" if relation == "split" else relation

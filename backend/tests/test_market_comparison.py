@@ -305,3 +305,46 @@ def test_nfl_sheet_line_reads_with_an_article():
         "Model vs market: the model is more confident in the Steelers than the market."
         in render_fact_sheet(facts)
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The model puts Georgia at 74%, more confident in Georgia over Texas than the market.",
+        "The model puts Georgia at 74%, more confident in Georgia against the Longhorns than "
+        "the market.",
+        "The model puts Georgia at 74%, and it likes Georgia over Texas more than the market.",
+    ],
+)
+def test_both_teams_named_goes_by_the_team_compared(text):
+    assert _ok(text, _facts(market=0.69))
+    assert not _ok(text, _facts(market=0.80))
+
+
+def test_shared_prefix_names_resolve_to_the_longer_name():
+    # Texas is the home pick against Texas A&M: "in Texas A&M" is about the other team.
+    facts = GameFacts(
+        sport="CFB", home=TEX, away=ASM, home_win_prob=0.7405, spread_home=9.5, total=None,
+        when="Saturday afternoon", venue=None, is_neutral_site=False, matchup_note=None,
+        last_meeting=None, weather=None, factor_lines=(), market_home_prob=0.69,
+    )
+    about_other = "The model puts Texas at 74%, more confident in Texas A&M than the market."
+    about_pick = "The model puts Texas at 74%, more confident in Texas than the market."
+    assert not _ok(about_other, facts)
+    assert _ok(about_pick, facts)
+
+
+def test_negated_prose_behind_the_model_is_not_a_comparison():
+    text = (
+        "There is no secret behind the model's 74% lean on Georgia. "
+        "Georgia is favored by 9.5 points."
+    )
+    assert _ok(text, _facts(market=0.82))
+
+
+def test_weather_forecast_is_not_the_model():
+    text = (
+        "The model puts Georgia at 74%, more confident than the market laying 9.5 points. "
+        "Georgia plays close to the forecast."
+    )
+    assert _ok(text, _facts(market=0.69))
