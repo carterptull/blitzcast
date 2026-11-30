@@ -227,7 +227,9 @@ frontend can develop without a database.
   cannot be built. The booth always names the model's pick, and a draft or
   stored text that calls it a toss-up or coin flip is rejected. A near-even
   game (the home percentage rounds to 49, 50 or 51) makes no API call and
-  gets the template.
+  gets the template. Comparisons with the market ("more confident than the
+  market") must match the sheet's "Model vs market" line, which is built
+  from the market's own probability.
 
 ## Model
 

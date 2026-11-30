@@ -96,7 +96,8 @@ Full setup + env vars: [README.md](./README.md) and
   `_clean()`, and the prompt marks the sheet as data, never instructions),
   and every draft must pass `check_narration` in `narrate.py` (no links,
   handles or digit runs, percentages and team attribution, market
-  favorite and line wording, names, scores, records, ranks). A
+  favorite and line wording, model-vs-market comparison wording against
+  the sheet's "Model vs market" line, names, scores, records, ranks). A
   checkable fact (which team is actually favored) must never be misstated
   even if the cited number is correct. If no draft passes, `predict_week`
   keeps the stored narration only if it is still exactly true today

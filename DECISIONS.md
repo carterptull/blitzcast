@@ -1083,3 +1083,23 @@ migration and one cron cycle to watch. **Trade-off:** a larger single review, of
 full suites and the traceability test (no `PENDING` IDs left). **Alternative:** ship the data
 and UI first and the booth a week later; rejected because postseason games would have carried
 regular-season booth wording in between ("X at Y", seeds read as poll ranks).
+
+## Model-vs-market comparison wording is checked against the market's probability (v1.3.1)
+
+The fact sheet gives the market as a spread ("Georgia favored by 9.5 points"), and the booth
+liked to compare the model with it ("well ahead of the market"). With no market probability to
+compare against, those comparisons were guesses: on 2026-11-30, 7 of the 8 live ones were wrong.
+The sheet now carries a "Model vs market" line, built from `GameFacts.market_home_prob`, the
+de-vigged moneyline probability (spread-derived when no moneyline is usable), which is the same
+number the site shows beside the model's. Under 3 points apart reads as "about as confident",
+otherwise more or less confident; a different pick reads as "pick different teams".
+`check_narration` matches comparison phrases ("more confident than", "ahead of", "below", "in
+line with") against that relation ("than the model" flips the direction), and an intensifier
+("well", "far", "much") needs a gap of 8 points or more. **Why words and not the market's
+percentage:** a percentage on the sheet invites the booth to quote it, and every quoted
+percentage must be the model's. **Thresholds:** 3 and 8 points are judgment calls; the
+disagreement module's gaps are the same numbers, so the booth and the page now agree.
+**Known residual:** a comparison with no target word ("even higher on Georgia") is not matched;
+the prompt rule covers it. **Alternative:** ban comparison wording outright; rejected because
+"the model is more confident than the market" is the most useful thing the booth can say when
+it is true.
