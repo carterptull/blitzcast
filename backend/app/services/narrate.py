@@ -14,11 +14,14 @@ import anthropic
 
 from app.config import get_settings
 from app.services.fact_sheet import (
+    COMPARISON_STRONG_PTS,
     GameFacts,
     TeamFacts,
     is_near_even,
     market_favorite,
+    market_gap_points,
     model_pick,
+    model_vs_market,
     render_fact_sheet,
     trusted_numbers_text,
 )
@@ -56,6 +59,9 @@ do not mention Vegas, the line, the spread, or the market at all.
 when both percentages are 50% (say the model leans that team by a hair). Never describe the \
 model's view as a toss-up, coin flip, pick'em, too close to call, no clear favorite, or no lean.
 - The model and the market can disagree. Say so plainly when they do.
+- Compare the model's confidence with the market's only as the fact sheet's "Model vs market" \
+line says. Never call the model ahead of, above, or more confident than the market unless that \
+line says so, and say "well ahead" only for a big gap.
 - If a factor says its window still includes last season's games, do not call it recent form.
 - Never say Elo, EPA, SHAP, folks, locked, not even close, wire-to-wire, and company, or sitting \
 pretty. Do not state the same idea twice.
@@ -94,6 +100,7 @@ EXAMPLE_FACTS = GameFacts(
     home_win_prob=0.38, spread_home=-2.5, total=38.5, when="Thursday night", venue=None,
     is_neutral_site=False, matchup_note="AFC North division game",
     last_meeting="Browns won 13-6 in Week 17 of 2025", weather=None, factor_lines=(),
+    market_home_prob=0.42,
 )
 EXAMPLE_NARRATION = (
     "Thursday night in the AFC North, and the Steelers come in on a short week. Pittsburgh "
@@ -179,6 +186,36 @@ _DIGIT_RUN_RE = re.compile(
 _NUMBER_RUN_RE = re.compile(r"\d(?:[^\w,%]{0,2}\d){6,}")
 _SCORE_LIST_RE = re.compile(r"\d{1,2}-\d{1,2}(?:-\d{1,2})?(?:\s\d{1,2}-\d{1,2}(?:-\d{1,2})?)*")
 _LOWER_WORD_RE = re.compile(r"\b[a-z][a-z'’]*")
+# Model-vs-market comparison wording: "more confident than the market",
+# "well ahead of the market", "in line with the market". The target after the
+# phrase says which side is compared; "than the model" flips the direction.
+_CMP_ADJ = r"(?:confident|bullish|optimistic|sure|certain)"
+_CMP_GAP = r"(?:\s+[\w.'’]+){0,3}?\s+than"
+_CMP_MORE = rf"more\s+{_CMP_ADJ}{_CMP_GAP}|higher\s+than|ahead\s+of|above|beyond|outpac(?:es|ing)"
+_CMP_LESS = (
+    rf"less\s+{_CMP_ADJ}{_CMP_GAP}"
+    rf"|more\s+(?:cautious|conservative|skeptical|sceptical|bearish|measured){_CMP_GAP}"
+    r"|lower\s+than|below|behind|short\s+of"
+)
+_CMP_SAME = (
+    r"in\s+line\s+with|in\s+(?:lock)?step\s+with|level\s+with|match(?:es|ing)"
+    r"|mirror(?:s|ing)|echo(?:es|ing)|track(?:s|ing)|on\s+the\s+same\s+page\s+as"
+    r"|right\s+with|close\s+to|(?:about|roughly|nearly|basically)\s+(?:the\s+same\s+as|even\s+with)"
+)
+_COMPARISON_RE = re.compile(
+    r"(?P<strong>\b(?:well|far|much|way|significantly|considerably|miles)\s+)?"
+    rf"\b(?:(?P<more>{_CMP_MORE})|(?P<less>{_CMP_LESS})|(?P<same>{_CMP_SAME}))\s+"
+    r"(?:the\s+|a\s+|what\s+the\s+|our\s+)?(?:betting\s+)?"
+    r"(?P<target>market|vegas|books|sportsbooks?|oddsmakers|line(?!\s+of\s+scrimmage)|spread"
+    r"|model)\b",
+    re.IGNORECASE,
+)
+_COMPARISON_WORDS = {
+    "more": "the model is more confident than the market",
+    "less": "the model is less confident than the market",
+    "same": "the model and the market are about level",
+    "split": "the model and the market pick different teams",
+}
 # A trailing period or comma still ends the token ("went 5-0." is checked).
 _SCORE_RE = re.compile(r"(?<![\w.-])\d{1,3}-\d{1,3}(?:-\d{1,3})?(?![\w-]|\.\d)")
 _RANK_RE = re.compile(r"(?:\bNo\.\s?|#|\bnumber\s+)(\d{1,3})(?![\w-]|\.\d)", re.IGNORECASE)
@@ -1146,6 +1183,31 @@ def unsafe_output(text: str) -> bool:
     return any(not _SCORE_LIST_RE.fullmatch(m.group(0)) for m in _NUMBER_RUN_RE.finditer(norm))
 
 
+def _comparison_reason(text: str, facts: GameFacts) -> str | None:
+    """A model-vs-market comparison must match the sheet's "Model vs market"
+    line. With no line narrated the market rules above already apply."""
+    relation = model_vs_market(facts)
+    gap = market_gap_points(facts)
+    if relation is None or gap is None:
+        return None
+    for match in _COMPARISON_RE.finditer(text):
+        claim = next(k for k in ("more", "less", "same") if match.group(k))
+        if match.group("target").lower() == "model" and claim != "same":
+            claim = "less" if claim == "more" else "more"
+        allowed = "more" if relation == "split" else relation
+        if claim != allowed:
+            return (
+                f"says {_COMPARISON_WORDS[claim]}, but the fact sheet says "
+                f"{_COMPARISON_WORDS[relation]}"
+            )
+        if match.group("strong") and claim != "same" and abs(gap) < COMPARISON_STRONG_PTS:
+            return (
+                f"overstates the gap with '{match.group('strong').strip()}', the model and "
+                "the market are only a little apart"
+            )
+    return None
+
+
 def check_narration(text: str, facts: GameFacts) -> str | None:
     """Return why `text` breaks a rule, or None when every check passes."""
     if not text:
@@ -1209,6 +1271,9 @@ def check_narration(text: str, facts: GameFacts) -> str | None:
         reason = reason or _injury_team_reason(s, facts) or _no_pick_reason(s, is_market, facts)
         if reason:
             return reason
+    reason = _comparison_reason(text, facts)
+    if reason:
+        return reason
     if is_near_even(facts):
         reason = _wrong_side_percentage_reason(parsed, facts)
         if reason:

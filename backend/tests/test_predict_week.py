@@ -84,6 +84,30 @@ def test_facts_for_row_keeps_a_posted_spread(db):
     assert isinstance(facts.spread_home, float)
 
 
+def test_facts_for_row_carries_the_market_probability_with_a_posted_spread(db):
+    from app.jobs.predict_week import facts_for_row
+
+    row = _row("2026_01_BUF_KC", has_market_line=1.0, has_market_spread=1.0,
+               market_home_prob=0.64)
+    assert facts_for_row(db, row, 0.6, [], {}, {}).market_home_prob == 0.64
+
+
+def test_facts_for_row_drops_the_market_probability_without_a_spread(db):
+    from app.jobs.predict_week import facts_for_row
+
+    row = _row("2026_01_BUF_KC", has_market_line=1.0, has_market_spread=0.0,
+               market_home_prob=0.64)
+    assert facts_for_row(db, row, 0.6, [], {}, {}).market_home_prob is None
+
+
+def test_facts_for_row_drops_an_imputed_market_probability(db):
+    from app.jobs.predict_week import facts_for_row
+
+    row = _row("2026_01_BUF_KC", has_market_line=0.0, has_market_spread=1.0,
+               market_home_prob=0.64)
+    assert facts_for_row(db, row, 0.6, [], {}, {}).market_home_prob is None
+
+
 def test_facts_for_row_defaults_to_a_posted_spread_when_the_flag_is_absent(db):
     from app.jobs.predict_week import facts_for_row
 
