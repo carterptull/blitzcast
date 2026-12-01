@@ -127,25 +127,35 @@ export default function GameCard({
         <div className="hatch mt-3 h-1.5 rounded-full border border-edge" aria-hidden="true" />
       )}
 
-      <div className="mt-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-ink-soft">
+      {game.event_name ? (
+        <div className="mt-3 flex font-mono uppercase">
+          <span
+            title={game.event_name}
+            className="min-w-0 truncate rounded-sm border border-gold bg-gold/10 px-1.5 py-0.5 text-[9px] tracking-[0.15em] text-gold-text"
+          >
+            {game.event_name}
+          </span>
+        </div>
+      ) : null}
+
+      <div
+        className={`${game.event_name ? "mt-2" : "mt-3"} flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-ink-soft`}
+      >
         {game.kickoff !== null ? (
-          <span className="tabular-nums">{fmtKickoffTime(game.kickoff)}</span>
+          <span className="shrink-0 whitespace-nowrap tabular-nums">
+            {fmtKickoffTime(game.kickoff)}
+          </span>
         ) : (
           <TbdBadge />
         )}
-        {game.event_name ? (
-          <span className="min-w-0 truncate rounded-sm border border-gold bg-gold/10 px-1.5 py-0.5 text-[9px] tracking-[0.15em] text-gold-text">
-            {game.event_name}
-          </span>
-        ) : null}
         {game.is_primetime ? (
-          <span className="rounded-sm border border-gold/50 px-1.5 py-0.5 text-[9px] tracking-[0.15em] text-gold-text">
+          <span className="shrink-0 whitespace-nowrap rounded-sm border border-gold/50 px-1.5 py-0.5 text-[9px] tracking-[0.15em] text-gold-text">
             Prime time
           </span>
         ) : null}
         {verdict !== null && verdict !== undefined ? (
           <span
-            className={`ml-auto rounded-sm border px-1.5 py-0.5 text-[9px] tracking-[0.15em] ${
+            className={`ml-auto shrink-0 whitespace-nowrap rounded-sm border px-1.5 py-0.5 text-[9px] tracking-[0.15em] ${
               verdict
                 ? "border-verdict-hit/50 text-verdict-hit"
                 : "border-verdict-miss/50 text-verdict-miss"
@@ -154,7 +164,9 @@ export default function GameCard({
             {verdict ? "Called it" : "Missed"}
           </span>
         ) : !game.has_prediction && !final ? (
-          <span className="ml-auto text-[9px] tracking-[0.15em]">Prediction pending</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap text-[9px] tracking-[0.15em]">
+            Prediction pending
+          </span>
         ) : (
           <span className="ml-auto text-gold-text opacity-0 transition-opacity group-hover:opacity-100 motion-reduce:transition-none">
             →

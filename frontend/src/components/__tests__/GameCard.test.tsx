@@ -295,6 +295,47 @@ describe("GameCard", () => {
       expect(screen.getByText("SEC Championship")).toBeInTheDocument();
     });
 
+    const longTitle: GameSummary = {
+      ...baseGame,
+      round: "conf_championship",
+      event_name: "Edward Jones Big 12 Championship",
+      is_primetime: true,
+    };
+
+    test("PS-F7: the event badge sits on its own line, apart from the kickoff time", () => {
+      render(<GameCard game={longTitle} sport="cfb" />);
+      const row = screen.getByText("Edward Jones Big 12 Championship").parentElement!;
+      expect(row).not.toHaveTextContent("Prime time");
+      expect(row).not.toHaveTextContent(/\d{1,2}:\d{2}/);
+    });
+
+    test("PS-F7: the event badge carries the full name as a tooltip", () => {
+      render(<GameCard game={longTitle} sport="cfb" />);
+      expect(screen.getByText("Edward Jones Big 12 Championship")).toHaveAttribute(
+        "title",
+        "Edward Jones Big 12 Championship"
+      );
+    });
+
+    test("the kickoff time and prime time badge never wrap", () => {
+      render(<GameCard game={longTitle} sport="cfb" />);
+      expect(screen.getByText("Prime time").className).toMatch(/\bwhitespace-nowrap\b/);
+      expect(screen.getByText(/\d{1,2}:\d{2}/).className).toMatch(/\bwhitespace-nowrap\b/);
+    });
+
+    test("the verdict and pending labels never wrap", () => {
+      const { unmount } = render(
+        <GameCard
+          game={{ ...longTitle, status: "final", home_score: 31, away_score: 24, prediction_correct: true }}
+          sport="cfb"
+        />
+      );
+      expect(screen.getByText("Called it").className).toMatch(/\bwhitespace-nowrap\b/);
+      unmount();
+      render(<GameCard game={{ ...longTitle, has_prediction: false, home_win_prob: null }} sport="cfb" />);
+      expect(screen.getByText("Prediction pending").className).toMatch(/\bwhitespace-nowrap\b/);
+    });
+
     test("PS-F7: a regular game renders no event badge and no seed", () => {
       const { container } = render(
         <GameCard game={{ ...baseGame, home: { ...baseGame.home, rank: 2 } }} />

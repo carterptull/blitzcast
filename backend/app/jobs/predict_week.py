@@ -130,7 +130,15 @@ def facts_for_row(
     game = db.get(Game, row["game_id"])
     has_spread = bool(row.get("has_market_spread", 1.0))
     spread = float(row["market_spread_home"]) if has_spread else None
-    return build_game_facts(db, game, prob, factors, spread, ranks, prev_ranks)
+    # The posted market's own probability, never the Elo stand-in for a missing line.
+    raw_market = row.get("market_home_prob")
+    has_line = bool(row.get("has_market_line", 1.0))
+    market = (
+        float(raw_market)
+        if spread is not None and has_line and raw_market is not None and not pd.isna(raw_market)
+        else None
+    )
+    return build_game_facts(db, game, prob, factors, spread, ranks, prev_ranks, market)
 
 
 def _failed(db: Session, game_id: str, step: str, exc: Exception) -> None:

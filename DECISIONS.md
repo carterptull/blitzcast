@@ -1083,3 +1083,29 @@ migration and one cron cycle to watch. **Trade-off:** a larger single review, of
 full suites and the traceability test (no `PENDING` IDs left). **Alternative:** ship the data
 and UI first and the booth a week later; rejected because postseason games would have carried
 regular-season booth wording in between ("X at Y", seeds read as poll ranks).
+
+## Model-vs-market comparison wording is checked against the market's probability (v1.3.1)
+
+The fact sheet gives the market as a spread ("Georgia favored by 9.5 points"), and the booth
+liked to compare the model with it ("well ahead of the market"). With no market probability to
+compare against, those comparisons were guesses: on 2026-11-30, 10 of the 11 live ones were
+wrong. The sheet now carries a "Model vs market" line built from `GameFacts.market_home_prob`,
+the de-vigged moneyline probability, which is the same number the site shows beside the
+model's. A moneyline whose favorite disagrees with the narrated spread is not used; the spread
+stands in. Under 3 points apart reads "about as confident", 8 or more reads "much more" or
+"much less", and a different pick reads "pick different teams".
+
+`check_narration` matches comparison phrases ("more confident in X than", "ahead of", "higher
+on X than", "as confident as", "in line with"), including a number before the target ("a
+9.5-point spread"). The claim flips when it is about the model ("than our model") or names the
+other team ("less confident in Texas", when Georgia is the pick). A negated comparison ("no
+more confident than") is rejected as unclear, and an intensifier ("well", "comfortably", "a
+lot") needs 8 points. A bare preposition about the model ("the factors behind the model's
+number") is not a comparison.
+
+**Why words and not the market's percentage:** a percentage on the sheet invites the booth to
+quote it, and every quoted percentage must be the model's. **Thresholds:** 3 and 8 points are
+judgment calls. **Known residual:** a phrase list cannot cover every paraphrase ("the books are
+even higher on Georgia"); the prompt rule and the sheet line cover what the checker misses.
+**Alternative:** ban comparison wording outright; rejected because "the model is more
+confident than the market" is the most useful thing the booth can say when it is true.

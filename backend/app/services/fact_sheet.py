@@ -21,6 +21,7 @@ from app.services.predictions import (
 )
 from data_pipeline.team_names import nickname
 from ml.features import DEFAULT_POSITION_WEIGHT, POSITION_WEIGHTS
+from ml.features import market_home_prob as market_prob_from
 
 ET = ZoneInfo("America/New_York")
 NARRATED_INJURY_STATUSES = {"out", "doubtful"}
@@ -92,6 +93,9 @@ class GameFacts:
     poll_available: bool = False
     occasion: str | None = None
     stakes: str | None = None
+    # De-vigged market probability for the home team, the number the site shows
+    # beside the model's. Only set when a spread is narrated.
+    market_home_prob: float | None = None
 
 
 def _utc(value: datetime) -> datetime:
@@ -527,6 +531,7 @@ def build_game_facts(
     spread_home: float | None,
     ranks: dict[int, int] | None = None,
     prev_ranks: dict[int, int] | None = None,
+    market_home_prob: float | None = None,
 ) -> GameFacts:
     ranks, prev_ranks = ranks or {}, prev_ranks or {}
     home = _team_facts(db, game, game.home_team, ranks, prev_ranks)
@@ -548,6 +553,7 @@ def build_game_facts(
         weather=_weather(db, game),
         factor_lines=_factor_lines(factors, home, away, game.sport, spread_home),
         poll_available=bool(ranks),
+        market_home_prob=market_home_prob if spread_home is not None else None,
     )
 
 
@@ -573,6 +579,63 @@ def market_favorite(facts: GameFacts) -> tuple[TeamFacts, TeamFacts] | None:
     if facts.spread_home > 0:
         return facts.home, facts.away
     return facts.away, facts.home
+
+
+# Points between the model's and the market's probability for the model's pick.
+# Under SAME the two read as level; STRONG or more earns "well ahead" wording.
+COMPARISON_SAME_PTS = 3.0
+COMPARISON_STRONG_PTS = 8.0
+
+
+def market_gap_points(facts: GameFacts) -> float | None:
+    """The model's probability for its pick minus the market's, in points.
+    None when no line is narrated. Without a moneyline the spread stands in."""
+    if facts.spread_home is None:
+        return None
+    market = facts.market_home_prob
+    spread_says_home = facts.spread_home > 0
+    # A moneyline whose favorite disagrees with the narrated spread is not used.
+    if market is None or (
+        facts.spread_home != 0 and market != 0.5 and (market > 0.5) != spread_says_home
+    ):
+        market = market_prob_from(None, None, facts.spread_home)
+    pick_is_home = model_picks_home(facts.home_win_prob)
+    model_p = facts.home_win_prob if pick_is_home else 1 - facts.home_win_prob
+    market_p = market if pick_is_home else 1 - market
+    return 100 * (model_p - market_p)
+
+
+def model_vs_market(facts: GameFacts) -> str | None:
+    """How the model's confidence in its pick compares with the market's:
+    "split", "more", "less" or "same". None when no line is narrated."""
+    gap = market_gap_points(facts)
+    if gap is None:
+        return None
+    pair = market_favorite(facts)
+    if pair is not None and pair[0] is not model_pick(facts):
+        return "split"
+    if abs(gap) < COMPARISON_SAME_PTS:
+        return "same"
+    return "more" if gap > 0 else "less"
+
+
+def _comparison_line(facts: GameFacts) -> str | None:
+    relation = model_vs_market(facts)
+    if relation is None:
+        return None
+    pick = model_pick(facts).name
+    # NFL short names are nicknames: "the Steelers".
+    if facts.sport == SPORT_NFL:
+        pick = f"the {pick}"
+    gap = market_gap_points(facts) or 0.0
+    much = "much " if abs(gap) >= COMPARISON_STRONG_PTS else ""
+    text = {
+        "split": "the model and the market pick different teams",
+        "more": f"the model is {much}more confident in {pick} than the market",
+        "less": f"the model is {much}less confident in {pick} than the market",
+        "same": f"the model is about as confident in {pick} as the market",
+    }[relation]
+    return f"Model vs market: {text}."
 
 
 def _market_line(facts: GameFacts) -> str:
@@ -644,6 +707,9 @@ def _sheet_lines(facts: GameFacts, trusted: bool) -> list[str]:
     )
     lines.append(f"Model's pick: {model_fav.name}{hair}")
     lines.append(_market_line(facts))
+    comparison = _comparison_line(facts)
+    if comparison:
+        lines.append(comparison)
     if facts.last_meeting:
         lines.append(f"Last meeting: {facts.last_meeting}")
     if facts.weather:
