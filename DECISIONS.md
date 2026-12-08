@@ -1109,3 +1109,14 @@ judgment calls. **Known residual:** a phrase list cannot cover every paraphrase 
 even higher on Georgia"); the prompt rule and the sheet line cover what the checker misses.
 **Alternative:** ban comparison wording outright; rejected because "the model is more
 confident than the market" is the most useful thing the booth can say when it is true.
+
+## Audit with `npm audit` as well as Dependabot (v1.3.2)
+
+A critical `cross-spawn` advisory and a high `ws` advisory were published in the first week
+of December 2026, and Dependabot raised no alert for either. `npm audit` reported both. A
+dependency check now runs `npm audit`, `npm audit --omit=dev` and the Dependabot alert list
+together. Both fixes sit inside ranges eslint and jest already accept, so they are lockfile
+only, with no `overrides` entry to maintain. **Released during the bowl season freeze:** no
+app code changes, and the shipped dependencies are untouched. **Alternative:** wait until
+after the bowls; rejected because the change cannot alter what visitors see and the
+critical one affects Windows, which this project is developed on.

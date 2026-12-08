@@ -58,4 +58,4 @@ through their own GitHub integrations. CI runs on every PR and on pushes to `mai
 merge gate, not a deploy trigger.
 
 ---
-_Last updated: 2026-11-30 · reflects v1.3.1_
+_Last updated: 2026-12-07 · reflects v1.3.2_

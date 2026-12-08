@@ -95,4 +95,4 @@ directly.
 [`SECURITY.md`](../SECURITY.md)).
 
 ---
-_Last updated: 2026-11-30 · reflects v1.3.1_
+_Last updated: 2026-12-07 · reflects v1.3.2_
