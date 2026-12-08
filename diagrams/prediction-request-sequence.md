@@ -84,4 +84,4 @@ reconstructed row with a label). And if Railway is unreachable, `api.ts` throws
 back to a plain "Matchup" title); `src/app/error.tsx` only handles other, unexpected errors.
 
 ---
-_Last updated: 2026-11-30 · reflects v1.3.1_
+_Last updated: 2026-12-07 · reflects v1.3.2_

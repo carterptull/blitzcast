@@ -98,4 +98,4 @@ corrupted artifact, not a commit that changes both.
 calibrated on a held-out, most-recent season before a "70%" is ever shown to anyone.
 
 ---
-_Last updated: 2026-11-30 · reflects v1.3.1_
+_Last updated: 2026-12-07 · reflects v1.3.2_

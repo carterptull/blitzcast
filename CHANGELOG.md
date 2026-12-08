@@ -6,6 +6,26 @@ follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-07
+
+A dependency security release for the lint and test tooling. No change to app code or
+behavior, no migration and no API change: `MODEL_VERSION` stays `1.0.0` / `cfb-1.0.0`.
+Nothing in the shipped bundle or the API changes.
+
+### Security
+- `cross-spawn` 7.0.6 to 7.1.2 (lockfile only, used by eslint and jest). Fixes
+  GHSA-ghv9-86vm-4v8m (critical, command injection on Windows when spawning batch files),
+  GHSA-m6qr-m48x-3xhh (high, argument injection on Windows) and GHSA-w3gc-668g-rf8f (high,
+  command injection on Windows).
+- `ws` 8.22.0 to 8.23.1 (lockfile only, used by the jsdom test environment). Fixes
+  GHSA-37g9-w4hg-h9qr (high, memory exhaustion from unbounded pong responses).
+
+### Known, not fixed
+- `glob` (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-3g3m-2fjr-6pw4) and `minimatch`
+  (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4), all moderate. The fixes need newer majors than
+  eslint and jest accept. Both are reached only through the lint and test toolchain over our
+  own files. Revisit when upstream widens its ranges.
+
 ## [1.3.1] — 2026-11-30
 
 A patch release with two fixes found in the first postseason check (conference championship
