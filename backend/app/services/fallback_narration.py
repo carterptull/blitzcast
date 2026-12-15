@@ -9,6 +9,7 @@ import re
 from app.services.fact_sheet import (
     GameFacts,
     TeamFacts,
+    event_phrase,
     market_favorite,
     model_pick,
     model_picks_home,
@@ -52,9 +53,15 @@ def _cap(text: str) -> str:
 
 
 def _setting(facts: GameFacts, venue: bool) -> str:
-    # "Allegiant Stadium in Las Vegas" reads as market talk when no line is posted.
-    if facts.spread_home is None and facts.venue and mentions_market(facts.venue):
+    # "Allegiant Stadium in Las Vegas" and the "Las Vegas Bowl" read as market talk
+    # when no line is posted, so neither is named then.
+    no_line = facts.spread_home is None
+    if no_line and facts.venue and mentions_market(facts.venue):
         venue = False
+    occasion = None if no_line and mentions_market(facts.occasion or "") else facts.occasion
+    matchup_note = (
+        None if no_line and mentions_market(facts.matchup_note or "") else facts.matchup_note
+    )
     day = facts.when.split(",")[0].strip()
     home, away = _ref(facts.home, facts), _ref(facts.away, facts)
     if facts.is_neutral_site:
@@ -65,11 +72,9 @@ def _setting(facts: GameFacts, venue: bool) -> str:
     else:
         where = f" at {facts.venue}" if venue and facts.venue else ""
         core = f"{away} {_verb(facts, 'visit', 'visits')} {home}{where}"
-    if facts.occasion:
-        lead = facts.occasion.split(",")[0].strip()
-        article = "" if lead.startswith("Super Bowl") else "the "
-        return f"In {article}{lead}, {core}."
-    note = facts.matchup_note.split(",")[0].strip() if facts.matchup_note else ""
+    if occasion:
+        return f"In {event_phrase(occasion.split(',')[0].strip())}, {core}."
+    note = matchup_note.split(",")[0].strip() if matchup_note else ""
     tail = f" in this {note}" if note else ""
     if day and _variant(facts, 0):
         return f"{day}, {core}{tail}."

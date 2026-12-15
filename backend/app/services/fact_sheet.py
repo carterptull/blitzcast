@@ -215,6 +215,10 @@ def _result_phrase(g: Game, team_id: int) -> str:
         where = "at a neutral site"
     else:
         where = "at home" if g.home_team_id == team_id else "on the road"
+    # A title, bowl or playoff game says so, so a bowl preview never has to guess.
+    event = _occasion_name(g)
+    if event:
+        where = f"{where} in {event_phrase(event)}"
     if own > opp:
         return f"beat {_opponent_ref(opponent)} {own}-{opp} {where}"
     if own < opp:
@@ -371,9 +375,13 @@ def _event_text(raw: str | None, require_bowl: bool = True) -> str | None:
     text = _without_scores(raw)
     if not text:
         return None
+    # A bare number is part of the name ("68 Ventures Bowl"): without it the name is wrong.
+    if any(w.isdigit() for w in text.split()):
+        return None
     text = " ".join(w for w in text.split() if not any(ch.isdigit() for ch in w))
     text = clean_event_name(text)
-    if not text:
+    # Normalizing can make digits ("½" becomes "1⁄2"), so check again after cleaning.
+    if not text or any(ch.isdigit() for ch in text):
         return None
     for word in _PLACE_WORD_RE.findall(text):
         if word[0].islower() and word not in _EVENT_FUNCTION_WORDS:
@@ -394,13 +402,24 @@ def _bowl_part(raw_event: str | None) -> str | None:
     return head if head and head.endswith("Bowl") else None
 
 
+def event_phrase(name: str) -> str:
+    """'the Rose Bowl', but 'Super Bowl LXI' and 'The Onion Holiday Bowl' as they are."""
+    return name if name.startswith(("Super Bowl", "The ")) else f"the {name}"
+
+
 def _occasion(game: Game) -> str | None:
+    text = _occasion_name(game)
+    return f"{text}, neutral site" if text and game.is_neutral_site else text
+
+
+def _occasion_name(game: Game) -> str | None:
     """Built only from our own round and cleaned event fields."""
     # NFL names are ours (nfl_event_name); only CFB names come from the feed.
     event = _event_text(game.event_name, require_bowl=game.sport != SPORT_NFL)
     round_ = game.round
     if round_ == "conf_championship":
-        conference = _place(game.home_team.conference, 40)
+        # A score in a feed conference name must not back a claim from the Last game line.
+        conference = _without_scores(_place(game.home_team.conference, 40))
         event = f"{conference} Championship" if conference else event
     if not round_ or not event and round_ not in CFP_ROUND_WORDS:
         return None
@@ -415,7 +434,7 @@ def _occasion(game: Game) -> str | None:
         text = f"{bowl}, {cfp}" if bowl else cfp
     else:
         text = event
-    return f"{text}, neutral site" if game.is_neutral_site else text
+    return text
 
 
 def _stakes(game: Game) -> str | None:
@@ -468,7 +487,8 @@ def _last_meeting(db: Session, game: Game) -> str | None:
         name = _bowl_part(prior.event_name) or event
         when = f"in the {prior.season} {name}" if name else f"in the {prior.season} postseason"
     elif prior.round == "conf_championship" and _place(prior.home_team.conference, 40):
-        when = f"in the {prior.season} {_place(prior.home_team.conference, 40)} Championship"
+        conference = _without_scores(_place(prior.home_team.conference, 40))
+        when = f"in the {prior.season} {conference} Championship"
     else:
         when = f"in Week {prior.week} of {prior.season}"
     if hs == as_:
@@ -565,6 +585,14 @@ def model_picks_home(home_win_prob: float) -> bool:
 
 def model_pick(facts: GameFacts) -> TeamFacts:
     return facts.home if model_picks_home(facts.home_win_prob) else facts.away
+
+
+def higher_seed(facts: GameFacts) -> TeamFacts | None:
+    """The team with the better (smaller) seed, or None without two different seeds."""
+    home, away = facts.home.seed, facts.away.seed
+    if not home or not away or home == away:
+        return None
+    return facts.home if home < away else facts.away
 
 
 def is_near_even(facts: GameFacts) -> bool:
@@ -702,6 +730,9 @@ def _sheet_lines(facts: GameFacts, trusted: bool) -> list[str]:
         lines.append(f"Occasion: {facts.occasion}")
     if facts.stakes:
         lines.append(f"Stakes: {facts.stakes}")
+    higher = higher_seed(facts)
+    if higher:
+        lines.append(f"Higher seed: {higher.name}")
     lines.append(
         f"Model: {model_fav.name} {p:.0%} to win, {model_dog.name} {1 - p:.0%}"
     )

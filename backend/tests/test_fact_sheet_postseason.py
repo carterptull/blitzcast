@@ -132,6 +132,55 @@ def test_last_meeting_names_the_postseason_game(db):
     assert meeting.endswith("in the 2025 Rose Bowl") and "Week 17" not in meeting
 
 
+def test_last_game_names_a_title_or_playoff_game(db):
+    """A last game that was a title, bowl or playoff game says so, so a bowl preview is
+    never left to guess (the Frisco booth called two title-game losses bowl losses)."""
+    from app.models import Team
+
+    _add_game(db, "2026_15_DAL_KC", "KC", "DAL", week=15,
+              when=datetime(2026, 12, 6, 21, 30, tzinfo=UTC), scores=(30, 20))
+    g = db.get(Game, "2026_15_DAL_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "MAC"
+    _occasion(db, "2026_15_DAL_KC", season_type="regular", round_="conf_championship",
+              event="MAC Championship")
+    gid = _playoff_game(db)
+    assert _build(db, gid).home.last_game.endswith(" at home in the MAC Championship")
+    _occasion(db, "2026_15_DAL_KC", round_="super_bowl", event="Super Bowl LXI", neutral=True)
+    assert _build(db, gid).home.last_game.endswith(" at a neutral site in Super Bowl LXI")
+    _occasion(db, "2026_15_DAL_KC", round_="bowl", event="The Onion Holiday Bowl")
+    assert _build(db, gid).home.last_game.endswith(" at home in The Onion Holiday Bowl")
+
+
+def test_last_game_title_event_carries_no_feed_score(db):
+    """A score planted in a conference name must not reach the trusted text through the
+    Last game line (security review, v1.3.3)."""
+    from app.models import Team
+    from app.services.fact_sheet import trusted_numbers_text
+
+    _add_game(db, "2026_15_DAL_KC", "KC", "DAL", week=15,
+              when=datetime(2026, 12, 6, 21, 30, tzinfo=UTC), scores=(30, 20))
+    g = db.get(Game, "2026_15_DAL_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "Mountain 10-2"
+    _occasion(db, "2026_15_DAL_KC", season_type="regular", round_="conf_championship",
+              event="Mountain Championship")
+    facts = _build(db, _playoff_game(db))
+    assert "10-2" not in facts.home.last_game
+    assert "10-2" not in trusted_numbers_text(facts)
+
+
+def test_event_text_rejects_digits_that_appear_after_normalizing():
+    """'½' is not a digit until NFKC turns it into '1⁄2' (security review, v1.3.3)."""
+    from app.services.fact_sheet import _event_text
+
+    assert _event_text("Rose ½ Bowl") is None
+
+
+def test_regular_last_game_names_no_event(db):
+    assert " in the " not in (_build(db, "2026_01_BUF_KC").home.last_game or "")
+
+
 def test_factors_unchanged_for_postseason(db):
     """PS-B1: postseason facts still carry the factor lines."""
     facts = _build(db, _playoff_game(db), factors=FACTORS)
@@ -142,7 +191,9 @@ def test_event_text_drops_digit_words_and_scores():
     """PS-B1: feed event names reach the sheet with no digits, so no feed number is trusted."""
     from app.services.fact_sheet import _event_text
 
-    assert _event_text("68 Ventures Bowl") == "Ventures Bowl"
+    # A bare number is part of the name: dropping it would misname the bowl
+    # ("In the Ventures Bowl" shipped on 2026-12-15), so no name is used at all.
+    assert _event_text("68 Ventures Bowl") is None
     assert _event_text("IS4S Salute to Veterans Bowl") == "Salute to Veterans Bowl"
     assert _event_text("Bowl 7-3") == "Bowl"
     assert _event_text("Sheraton Hawaiʻi Bowl") == "Sheraton Hawai'i Bowl"
@@ -163,9 +214,12 @@ def test_trusted_sheet_carries_no_feed_digits(db):
     from app.services.fact_sheet import trusted_numbers_text
 
     gid = _playoff_game(db)
-    _occasion(db, gid, round_="bowl", event="68 Ventures Bowl 7-3", neutral=True)
+    _occasion(db, gid, round_="bowl", event="Ventures Bowl 7-3", neutral=True)
     facts = _build(db, gid)
     assert facts.occasion == "Ventures Bowl, neutral site"
+    _occasion(db, gid, round_="bowl", event="68 Ventures Bowl", neutral=True)
+    facts = _build(db, gid)
+    assert facts.occasion is None
     trusted = trusted_numbers_text(facts)
     assert "68" not in trusted and "7-3" not in trusted
 
@@ -207,6 +261,21 @@ def test_big_12_last_meeting_keeps_its_name(db):
     _occasion(db, "2025_15_BUF_KC", season_type="regular", round_="conf_championship",
               event="Big 12 Championship")
     assert _build(db, "2026_01_BUF_KC").last_meeting.endswith("in the 2025 Big 12 Championship")
+
+
+def test_last_meeting_title_event_carries_no_feed_score(db):
+    """Code review: a score in a conference name must not reach the Last meeting line."""
+    from app.models import Team
+
+    _add_game(db, "2025_15_BUF_KC", "KC", "BUF", season=2025, week=15,
+              when=datetime(2025, 12, 6, 20, 0, tzinfo=UTC), scores=(27, 20))
+    g = db.get(Game, "2025_15_BUF_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "Mountain 10-2"
+    _occasion(db, "2025_15_BUF_KC", season_type="regular", round_="conf_championship",
+              event="Mountain Championship")
+    meeting = _build(db, "2026_01_BUF_KC").last_meeting
+    assert "10-2" not in meeting and meeting.endswith("in the 2025 Mountain Championship")
 
 
 def test_event_text_must_name_a_bowl():

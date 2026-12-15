@@ -1110,6 +1110,39 @@ even higher on Georgia"); the prompt rule and the sheet line cover what the chec
 **Alternative:** ban comparison wording outright; rejected because "the model is more
 confident than the market" is the most useful thing the booth can say when it is true.
 
+## Booth claims the sheet could not back: bowl results, seed order, byes, market percentages (v1.3.3)
+
+A 2026-12-15 check of bowl week found four previews that passed `check_narration` and were
+false: two conference title losses called "bowl-game losses", No. 9 Indiana called the higher
+seed over No. 8 BYU, a 42-10 win "on a bye week", and the model's 59% given to the market.
+Each passed because the checker only matched numbers to the sheet. The fix works at both ends.
+The **sheet** now says what the booth had to guess: a last game that was a title, bowl or
+playoff game names the event, and a "Higher seed" line names the team with the smaller seed.
+The **checker** rejects a past bowl result unless a last game on the sheet was a bowl, higher
+or lower seed wording that names the wrong team (or any on a sheet without two seeds), a game
+result placed on a bye, and any percentage said of the market (the sheet never carries one).
+
+Run over all 181 live previews before release, the new rules flagged exactly those four and
+nothing else. **Event names with a bare number:** feed digits never reach the sheet, so "68
+Ventures Bowl" became "Ventures Bowl" and the template opened with the wrong name. A name that
+would lose a bare number is now left out; an alphanumeric sponsor tag ("IS4S") is still
+dropped, because the rest of the name stands. **Released during the bowl season freeze:** the
+errors were live and visitor-visible, and one sat on a CFP game. **Known residual:** the rules
+are phrase lists, so a paraphrase without the matched wording still passes. **Alternative:**
+drop last-game and seed facts from the sheet for postseason games; rejected because they are
+the most useful context a bowl or playoff preview has.
+
+## Pin production Python with `.python-version` (v1.3.3)
+
+Railway builds the API and both crons with Railpack, and the build log showed
+`python 3.13.18 railpack default (3.13)`: production was on 3.13 only because that was
+Railpack's default that day. `backend/.python-version` (Railway's root directory) now holds
+`3.13`, matching CI and the READMEs, so the minor version moves only with a commit and the
+pinned wheels (xgboost, scikit-learn, numpy) keep the interpreter they were tested on. Patch
+releases of 3.13 still arrive with each build. **Checked first:** the pin matches what all three
+services already run, so deploying it changes nothing. **Alternative:** a full `3.13.18` pin;
+rejected because security patches within 3.13 should not need a commit.
+
 ## Audit with `npm audit` as well as Dependabot (v1.3.2)
 
 A critical `cross-spawn` advisory and a high `ws` advisory were published in the first week
