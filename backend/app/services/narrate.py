@@ -17,6 +17,7 @@ from app.services.fact_sheet import (
     COMPARISON_STRONG_PTS,
     GameFacts,
     TeamFacts,
+    higher_seed,
     is_near_even,
     market_favorite,
     market_gap_points,
@@ -255,6 +256,26 @@ _SEED_WORD_RE = re.compile(
     rf"\b{_SEED_ORDINAL}[\s-]seed(?:s|ed|ing)?\b|\bseeded\s+{_SEED_ORDINAL}\b",
     re.IGNORECASE,
 )
+
+
+# "the higher seed", "higher-seeded", "the better seed": checked against the seeds.
+_SEED_COMPARE_RE = re.compile(r"\b(higher|lower|better|worse)[\s-]seed(?:ed)?\b", re.IGNORECASE)
+# A past bowl result ("bounce back from bowl-game losses", "off a bowl loss").
+_BOWL_RESULT_RE = re.compile(
+    r"\b(?:from|after|off|following)\s+(?:(?:a|an|their|its|back-to-back|consecutive)\s+)?"
+    r"bowl[\s-](?:game\s+)?(?:loss(?:es)?|wins?|defeats?|victor(?:y|ies))\b"
+    r"|\bbowl[\s-]game\s+(?:loss(?:es)?|defeats?)\b",
+    re.IGNORECASE,
+)
+# A game result placed on a bye ("beat Cincinnati 42-10 on a bye week").
+_BYE_RESULT_RE = re.compile(
+    r"\d{1,3}-\d{1,3}(?:\s+[\w'’-]+){0,4}?\s+(?:on|during)\s+(?:a|the|their|its|his)\s+bye\b",
+    re.IGNORECASE,
+)
+_MARKET_WORD_RE = re.compile(
+    r"\b(?:market|vegas|books|sportsbooks?|oddsmakers|bookmakers)\b", re.IGNORECASE
+)
+_BOTH_RE = re.compile(r"\bboth\b", re.IGNORECASE)
 
 
 def _seed_claims(text: str) -> list[tuple[re.Match, int]]:
@@ -603,6 +624,10 @@ _CATEGORIES: tuple[tuple[str, str], ...] = (
         "model vs market wrong",
     ),
     (r"^names no model pick", "no model pick named"),
+    (r"^says a team's last game was a bowl", "bowl claim wrong"),
+    (r"^compares seeds|^calls .* seed, but", "seed comparison wrong"),
+    (r"^puts a game result on a bye", "bye claim"),
+    (r"^gives the market a percentage", "market percentage"),
 )
 _COMPILED_CATEGORIES = tuple((re.compile(p), label) for p, label in _CATEGORIES)
 
@@ -1260,6 +1285,48 @@ def _comparison_reason(text: str, facts: GameFacts) -> str | None:
     return None
 
 
+def _bowl_result_reason(text: str, facts: GameFacts) -> str | None:
+    """A past bowl result must be on the sheet: a last game ends "in the X Bowl"."""
+    if not _BOWL_RESULT_RE.search(text):
+        return None
+    if any("Bowl" in (t.last_game or "") for t in (facts.home, facts.away)):
+        return None
+    return "says a team's last game was a bowl, but no last game on the fact sheet was a bowl"
+
+
+def _seed_comparison_reason(s: _Sentence, facts: GameFacts) -> str | None:
+    """'Higher/better seed' is the smaller seed number; 'lower/worse' the bigger."""
+    for m in _SEED_COMPARE_RE.finditer(s.text):
+        higher = higher_seed(facts)
+        if higher is None:
+            return "compares seeds, but the fact sheet has no two different seeds"
+        side = _claimed_side(s, m.start(), m.end())
+        if side is None:
+            continue
+        says_higher = m.group(1).lower() in ("higher", "better")
+        if says_higher != (_team(facts, side) is higher):
+            name, word = _team(facts, side).name, m.group(1).lower()
+            return f"calls {name} the {word} seed, but {higher.name} is the higher seed"
+    return None
+
+
+def _market_percentage_reason(sentences: list[str]) -> str | None:
+    """The sheet carries no market percentage, so none may be said of the market:
+    "the market has X at 59%", "the market and our model both like X at 59%"."""
+    for sentence in sentences:
+        for pct in _PCT_RE.finditer(sentence):
+            markets = list(_MARKET_WORD_RE.finditer(sentence, 0, pct.start()))
+            if not markets:
+                continue
+            between = sentence[markets[-1].end():pct.start()]
+            if not _MODEL_RE.search(between) or _BOTH_RE.search(between):
+                return (
+                    "gives the market a percentage, but the fact sheet has no market "
+                    "percentage (only the model's)"
+                )
+    return None
+
+
 def check_narration(text: str, facts: GameFacts) -> str | None:
     """Return why `text` breaks a rule, or None when every check passes."""
     if not text:
@@ -1306,12 +1373,20 @@ def check_narration(text: str, facts: GameFacts) -> str | None:
     for text_s in sentences:
         parsed.append(_Sentence.parse(text_s, facts, parsed[-1].subject if parsed else None))
     for s in parsed:
-        reason = _ownership_reason(s, facts)
+        reason = _ownership_reason(s, facts) or _seed_comparison_reason(s, facts)
         if reason:
             return reason
+    if _BYE_RESULT_RE.search(text):
+        return "puts a game result on a bye week, a team plays no game on its bye"
+    reason = _bowl_result_reason(text, facts)
+    if reason:
+        return reason
     market = [s.is_market() for s in parsed]
     if facts.spread_home is None and any(market):
         return "mentions a betting market but no line exists"
+    reason = _market_percentage_reason(sentences)
+    if reason:
+        return reason
     for s in parsed:
         reason = _percentage_reason(s, facts)
         if reason:

@@ -215,6 +215,10 @@ def _result_phrase(g: Game, team_id: int) -> str:
         where = "at a neutral site"
     else:
         where = "at home" if g.home_team_id == team_id else "on the road"
+    # A title, bowl or playoff game says so, so a bowl preview never has to guess.
+    event = _occasion_name(g)
+    if event:
+        where = f"{where} in {event_phrase(event)}"
     if own > opp:
         return f"beat {_opponent_ref(opponent)} {own}-{opp} {where}"
     if own < opp:
@@ -371,6 +375,9 @@ def _event_text(raw: str | None, require_bowl: bool = True) -> str | None:
     text = _without_scores(raw)
     if not text:
         return None
+    # A bare number is part of the name ("68 Ventures Bowl"): without it the name is wrong.
+    if any(w.isdigit() for w in text.split()):
+        return None
     text = " ".join(w for w in text.split() if not any(ch.isdigit() for ch in w))
     text = clean_event_name(text)
     if not text:
@@ -394,7 +401,17 @@ def _bowl_part(raw_event: str | None) -> str | None:
     return head if head and head.endswith("Bowl") else None
 
 
+def event_phrase(name: str) -> str:
+    """'the Rose Bowl', but 'Super Bowl LXI' and 'The Onion Holiday Bowl' as they are."""
+    return name if name.startswith(("Super Bowl", "The ")) else f"the {name}"
+
+
 def _occasion(game: Game) -> str | None:
+    text = _occasion_name(game)
+    return f"{text}, neutral site" if text and game.is_neutral_site else text
+
+
+def _occasion_name(game: Game) -> str | None:
     """Built only from our own round and cleaned event fields."""
     # NFL names are ours (nfl_event_name); only CFB names come from the feed.
     event = _event_text(game.event_name, require_bowl=game.sport != SPORT_NFL)
@@ -415,7 +432,7 @@ def _occasion(game: Game) -> str | None:
         text = f"{bowl}, {cfp}" if bowl else cfp
     else:
         text = event
-    return f"{text}, neutral site" if game.is_neutral_site else text
+    return text
 
 
 def _stakes(game: Game) -> str | None:
@@ -567,6 +584,14 @@ def model_pick(facts: GameFacts) -> TeamFacts:
     return facts.home if model_picks_home(facts.home_win_prob) else facts.away
 
 
+def higher_seed(facts: GameFacts) -> TeamFacts | None:
+    """The team with the better (smaller) seed, or None without two different seeds."""
+    home, away = facts.home.seed, facts.away.seed
+    if not home or not away or home == away:
+        return None
+    return facts.home if home < away else facts.away
+
+
 def is_near_even(facts: GameFacts) -> bool:
     """The home percentage rounds to 49, 50 or 51. These games are narrated
     from the template, which always names the pick."""
@@ -702,6 +727,9 @@ def _sheet_lines(facts: GameFacts, trusted: bool) -> list[str]:
         lines.append(f"Occasion: {facts.occasion}")
     if facts.stakes:
         lines.append(f"Stakes: {facts.stakes}")
+    higher = higher_seed(facts)
+    if higher:
+        lines.append(f"Higher seed: {higher.name}")
     lines.append(
         f"Model: {model_fav.name} {p:.0%} to win, {model_dog.name} {1 - p:.0%}"
     )

@@ -132,6 +132,30 @@ def test_last_meeting_names_the_postseason_game(db):
     assert meeting.endswith("in the 2025 Rose Bowl") and "Week 17" not in meeting
 
 
+def test_last_game_names_a_title_or_playoff_game(db):
+    """A last game that was a title, bowl or playoff game says so, so a bowl preview is
+    never left to guess (the Frisco booth called two title-game losses bowl losses)."""
+    from app.models import Team
+
+    _add_game(db, "2026_15_DAL_KC", "KC", "DAL", week=15,
+              when=datetime(2026, 12, 6, 21, 30, tzinfo=UTC), scores=(30, 20))
+    g = db.get(Game, "2026_15_DAL_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "MAC"
+    _occasion(db, "2026_15_DAL_KC", season_type="regular", round_="conf_championship",
+              event="MAC Championship")
+    gid = _playoff_game(db)
+    assert _build(db, gid).home.last_game.endswith(" at home in the MAC Championship")
+    _occasion(db, "2026_15_DAL_KC", round_="super_bowl", event="Super Bowl LXI", neutral=True)
+    assert _build(db, gid).home.last_game.endswith(" at a neutral site in Super Bowl LXI")
+    _occasion(db, "2026_15_DAL_KC", round_="bowl", event="The Onion Holiday Bowl")
+    assert _build(db, gid).home.last_game.endswith(" at home in The Onion Holiday Bowl")
+
+
+def test_regular_last_game_names_no_event(db):
+    assert " in the " not in (_build(db, "2026_01_BUF_KC").home.last_game or "")
+
+
 def test_factors_unchanged_for_postseason(db):
     """PS-B1: postseason facts still carry the factor lines."""
     facts = _build(db, _playoff_game(db), factors=FACTORS)
@@ -142,7 +166,9 @@ def test_event_text_drops_digit_words_and_scores():
     """PS-B1: feed event names reach the sheet with no digits, so no feed number is trusted."""
     from app.services.fact_sheet import _event_text
 
-    assert _event_text("68 Ventures Bowl") == "Ventures Bowl"
+    # A bare number is part of the name: dropping it would misname the bowl
+    # ("In the Ventures Bowl" shipped on 2026-12-15), so no name is used at all.
+    assert _event_text("68 Ventures Bowl") is None
     assert _event_text("IS4S Salute to Veterans Bowl") == "Salute to Veterans Bowl"
     assert _event_text("Bowl 7-3") == "Bowl"
     assert _event_text("Sheraton Hawaiʻi Bowl") == "Sheraton Hawai'i Bowl"
@@ -163,9 +189,12 @@ def test_trusted_sheet_carries_no_feed_digits(db):
     from app.services.fact_sheet import trusted_numbers_text
 
     gid = _playoff_game(db)
-    _occasion(db, gid, round_="bowl", event="68 Ventures Bowl 7-3", neutral=True)
+    _occasion(db, gid, round_="bowl", event="Ventures Bowl 7-3", neutral=True)
     facts = _build(db, gid)
     assert facts.occasion == "Ventures Bowl, neutral site"
+    _occasion(db, gid, round_="bowl", event="68 Ventures Bowl", neutral=True)
+    facts = _build(db, gid)
+    assert facts.occasion is None
     trusted = trusted_numbers_text(facts)
     assert "68" not in trusted and "7-3" not in trusted
 
