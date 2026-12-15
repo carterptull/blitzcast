@@ -157,7 +157,15 @@ Full setup + env vars: [README.md](./README.md) and
 - **Python dependencies are pinned** (`==`) in `backend/requirements.txt`
   and `requirements-dev.txt`. The committed `.joblib` models were saved
   under the pinned xgboost/scikit-learn, so bump those only together with a
-  retrain and a re-commit of the artifacts.
+  retrain and a re-commit of the artifacts. Production Python is pinned
+  to `3.13` by `backend/.python-version`, which all three Railway services
+  build from; change it together with CI's `python-version`.
+- **npm `overrides`** in `frontend/package.json` patch transitive
+  advisories. Scope a major-version override to the packages that consume
+  it (`glob` 14 and `minimatch` 11 for jest and typescript-estree), never
+  eslint's own `minimatch` 3, and drop an entry once its parent asks for
+  the patched version itself. Check with `npm audit` and
+  `npm audit --omit=dev` as well as Dependabot.
 - **Adding an API field:** this repo has shipped three separate
   contract-drift bugs from `frontend/src/lib/types.ts` disagreeing with
   `backend/app/schemas.py` on nullability or enum values. A new field
