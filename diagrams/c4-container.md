@@ -40,7 +40,8 @@ flowchart TB
 ```
 
 **One codebase, three Railway services.** The API and both cron jobs build from the same
-`backend/` directory with the same pinned dependencies; they differ only in start command. The
+`backend/` directory with the same pinned dependencies and the same Python, pinned to 3.13 by
+`backend/.python-version` (Railpack reads it); they differ only in start command. The
 API's comes from `railway.json`; each cron's comes from its own `railway-*-cron.json`, alongside
 its schedule. Cron schedules are UTC and list months explicitly because standard cron has no
 range that wraps from December into January.
@@ -58,4 +59,4 @@ through their own GitHub integrations. CI runs on every PR and on pushes to `mai
 merge gate, not a deploy trigger.
 
 ---
-_Last updated: 2026-12-15 · reflects v1.3.3_
+_Last updated: 2026-12-15 · reflects v1.3.4_

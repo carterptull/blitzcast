@@ -11,7 +11,8 @@ the [daily refresh](../diagrams/daily-refresh-sequence.md), the
 
 ## Setup
 
-Requires Python 3.13 and Docker Desktop (for Postgres).
+Requires Python 3.13 (production pins it in `.python-version`) and Docker Desktop (for
+Postgres).
 
 ```powershell
 cd backend

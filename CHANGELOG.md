@@ -6,6 +6,25 @@ follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.4] — 2026-12-15
+
+A dependency security release for the lint and test tooling. No change to app code or
+behavior, no migration and no API change: `MODEL_VERSION` stays `1.0.0` / `cfb-1.0.0`.
+Nothing in the shipped bundle or the API changes. `npm audit` and `npm audit --omit=dev` now
+both report 0 vulnerabilities.
+
+### Security
+- `glob` 13.0.6 and 10.5.0 to 14.0.9 (used by jest). Fixes GHSA-qxr8-q827-836c,
+  GHSA-c6wh-w8c3-cv3g and GHSA-3g3m-2fjr-6pw4 (moderate).
+- `minimatch` 10.2.6 and 9.0.9 to 11.0.13 (used by `@typescript-eslint/typescript-estree`,
+  jest's `test-exclude` and `glob`). Fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4
+  (moderate).
+- Both are `overrides` in `frontend/package.json`: `glob` everywhere (jest is its only user),
+  `minimatch` only under `typescript-estree` and `test-exclude`. eslint's own `minimatch`
+  3.1.5 is outside every advisory range and is left alone. The lockfile drops glob 10's
+  command-line dependencies and adds `@isaacs/nonrecursive-glob-match`, from the same
+  maintainer as `glob` and `minimatch`.
+
 ## [1.3.3] — 2026-12-15
 
 A patch release for booth previews that were live and false, found in a 2026-12-15 check of

@@ -1143,6 +1143,27 @@ releases of 3.13 still arrive with each build. **Checked first:** the pin matche
 services already run, so deploying it changes nothing. **Alternative:** a full `3.13.18` pin;
 rejected because security patches within 3.13 should not need a commit.
 
+## Override `glob` and `minimatch` for the dev toolchain after all (v1.3.4)
+
+The `next` 16.4.5 entry accepted the `glob` and `minimatch` advisories, because the fixes are
+in majors (14, 11) below what eslint and jest ask for, and an override might break lint on
+`minimatch` 11's export shape. A trial showed that worry does not apply. The export-shape
+change is from v3 to v5 and later (a default export became the named `{ minimatch }`). eslint
+uses 3.1.5, which no advisory covers and the override leaves alone. The two packages the
+override does reach, `@typescript-eslint/typescript-estree` and `test-exclude`, already import
+the named form from v9 and v10, and v11 keeps it. `glob` 14 keeps `glob`, `globSync` and
+`glob.sync`, and both packages ship a CommonJS build under the `require` condition, so nothing
+depends on loading ES modules through `require`.
+
+The overrides are scoped: `glob` everywhere, since jest is its only user, and `minimatch` only
+under `typescript-estree` and `test-exclude`. **Checked:** `npm ls` shows every vulnerable copy
+replaced and 3.1.5 untouched. `npm audit` and `npm audit --omit=dev` report 0. jest, `jest
+--coverage` (the `test-exclude` path), lint, typecheck, the production build, CI and a browser
+pass all succeed. A per-package `require` check loads each patched copy from its consumer.
+**Cost:** three more `overrides` entries, to drop once jest and typescript-eslint ask for these
+majors themselves. **Alternative:** dismiss the alerts as dev-only; rejected because the trial
+passed, and an empty audit makes the next real alert easy to see.
+
 ## Audit with `npm audit` as well as Dependabot (v1.3.2)
 
 A critical `cross-spawn` advisory and a high `ws` advisory were published in the first week
