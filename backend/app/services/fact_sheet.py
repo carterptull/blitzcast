@@ -380,7 +380,8 @@ def _event_text(raw: str | None, require_bowl: bool = True) -> str | None:
         return None
     text = " ".join(w for w in text.split() if not any(ch.isdigit() for ch in w))
     text = clean_event_name(text)
-    if not text:
+    # Normalizing can make digits ("½" becomes "1⁄2"), so check again after cleaning.
+    if not text or any(ch.isdigit() for ch in text):
         return None
     for word in _PLACE_WORD_RE.findall(text):
         if word[0].islower() and word not in _EVENT_FUNCTION_WORDS:
@@ -417,7 +418,8 @@ def _occasion_name(game: Game) -> str | None:
     event = _event_text(game.event_name, require_bowl=game.sport != SPORT_NFL)
     round_ = game.round
     if round_ == "conf_championship":
-        conference = _place(game.home_team.conference, 40)
+        # A score in a feed conference name must not back a claim from the Last game line.
+        conference = _without_scores(_place(game.home_team.conference, 40))
         event = f"{conference} Championship" if conference else event
     if not round_ or not event and round_ not in CFP_ROUND_WORDS:
         return None

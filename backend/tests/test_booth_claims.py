@@ -54,6 +54,19 @@ def test_a_real_bowl_last_game_may_be_called_one():
     assert check_narration(f"{FRISCO_BASE} North Texas is coming off a bowl loss.", bowl) is None
 
 
+def test_bowl_result_must_match_the_team_and_the_outcome():
+    """Security review: only North Texas played a bowl, and it lost (v1.3.3)."""
+    from dataclasses import replace
+
+    bowl = replace(
+        FRISCO,
+        home=replace(UNT, last_game="lost to Ohio 30-27 at a neutral site in the Rose Bowl"),
+    )
+    for claim in ("Buffalo is coming off a bowl loss.", "North Texas is coming off a bowl win."):
+        reason = check_narration(f"{FRISCO_BASE} {claim}", bowl)
+        assert reason and "bowl" in reason, claim
+
+
 IU = _team("Indiana", "Indiana Hoosiers", "IU", "Hoosiers", record="11-2", seed=9, rank=8)
 BYU = _team(
     "BYU", "Brigham Young Cougars", "BYU", "Cougars", record="10-2", seed=8, rank=10,
@@ -130,6 +143,8 @@ def test_model_percentage_given_to_the_market_fails():
         "The market and our model both like the Giants at 59%, laying 2.5 points.",
         "Our model and the market both have the Giants at 59%.",
         "The market has the Giants at 59%.",
+        "The odds give the Giants 59%.",
+        "Even the bettors have the Giants at 59%.",
     ):
         reason = check_narration(text, GIANTS)
         assert reason and "market" in reason, text

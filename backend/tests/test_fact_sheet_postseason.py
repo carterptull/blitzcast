@@ -152,6 +152,31 @@ def test_last_game_names_a_title_or_playoff_game(db):
     assert _build(db, gid).home.last_game.endswith(" at home in The Onion Holiday Bowl")
 
 
+def test_last_game_title_event_carries_no_feed_score(db):
+    """A score planted in a conference name must not reach the trusted text through the
+    Last game line (security review, v1.3.3)."""
+    from app.models import Team
+    from app.services.fact_sheet import trusted_numbers_text
+
+    _add_game(db, "2026_15_DAL_KC", "KC", "DAL", week=15,
+              when=datetime(2026, 12, 6, 21, 30, tzinfo=UTC), scores=(30, 20))
+    g = db.get(Game, "2026_15_DAL_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "Mountain 10-2"
+    _occasion(db, "2026_15_DAL_KC", season_type="regular", round_="conf_championship",
+              event="Mountain Championship")
+    facts = _build(db, _playoff_game(db))
+    assert "10-2" not in facts.home.last_game
+    assert "10-2" not in trusted_numbers_text(facts)
+
+
+def test_event_text_rejects_digits_that_appear_after_normalizing():
+    """'½' is not a digit until NFKC turns it into '1⁄2' (security review, v1.3.3)."""
+    from app.services.fact_sheet import _event_text
+
+    assert _event_text("Rose ½ Bowl") is None
+
+
 def test_regular_last_game_names_no_event(db):
     assert " in the " not in (_build(db, "2026_01_BUF_KC").home.last_game or "")
 

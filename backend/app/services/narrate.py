@@ -273,7 +273,7 @@ _BYE_RESULT_RE = re.compile(
     re.IGNORECASE,
 )
 _MARKET_WORD_RE = re.compile(
-    r"\b(?:market|vegas|books|sportsbooks?|oddsmakers|bookmakers)\b", re.IGNORECASE
+    r"\b(?:market|vegas|odds|books|sportsbooks?|oddsmakers|bookmakers|bettors)\b", re.IGNORECASE
 )
 _BOTH_RE = re.compile(r"\bboth\b", re.IGNORECASE)
 
@@ -1285,13 +1285,23 @@ def _comparison_reason(text: str, facts: GameFacts) -> str | None:
     return None
 
 
-def _bowl_result_reason(text: str, facts: GameFacts) -> str | None:
-    """A past bowl result must be on the sheet: a last game ends "in the X Bowl"."""
-    if not _BOWL_RESULT_RE.search(text):
-        return None
-    if any("Bowl" in (t.last_game or "") for t in (facts.home, facts.away)):
-        return None
-    return "says a team's last game was a bowl, but no last game on the fact sheet was a bowl"
+def _bowl_result_reason(s: _Sentence, facts: GameFacts) -> str | None:
+    """A past bowl result must be on the sheet for the team it is said of: that team's
+    last game was a bowl ("... in the Rose Bowl") with the same outcome."""
+    for m in _BOWL_RESULT_RE.finditer(s.text):
+        won = re.search(r"win|victor", m.group(0), re.IGNORECASE) is not None
+        side = _claimed_side(s, m.start(), m.end())
+        teams = [_team(facts, side)] if side else [facts.home, facts.away]
+        if not any(
+            "Bowl" in (t.last_game or "")
+            and (t.last_game or "").startswith("beat" if won else "lost")
+            for t in teams
+        ):
+            return (
+                "says a team's last game was a bowl, but the fact sheet shows no such bowl "
+                "result for that team"
+            )
+    return None
 
 
 def _seed_comparison_reason(s: _Sentence, facts: GameFacts) -> str | None:
@@ -1373,14 +1383,15 @@ def check_narration(text: str, facts: GameFacts) -> str | None:
     for text_s in sentences:
         parsed.append(_Sentence.parse(text_s, facts, parsed[-1].subject if parsed else None))
     for s in parsed:
-        reason = _ownership_reason(s, facts) or _seed_comparison_reason(s, facts)
+        reason = (
+            _ownership_reason(s, facts)
+            or _seed_comparison_reason(s, facts)
+            or _bowl_result_reason(s, facts)
+        )
         if reason:
             return reason
     if _BYE_RESULT_RE.search(text):
         return "puts a game result on a bye week, a team plays no game on its bye"
-    reason = _bowl_result_reason(text, facts)
-    if reason:
-        return reason
     market = [s.is_market() for s in parsed]
     if facts.spread_home is None and any(market):
         return "mentions a betting market but no line exists"
