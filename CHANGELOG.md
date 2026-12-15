@@ -33,6 +33,12 @@ against the new rules, so the wrong ones are rewritten or replaced by the templa
   the Las Vegas Bowl preview opens without the bowl's name, as it already did without the
   venue, so it keeps the full template instead of one sentence.
 
+### Changed
+- **Production Python is pinned to 3.13.** `backend/.python-version` holds `3.13`, the version
+  the API and both crons already build with (Railpack's default, 3.13.18), so a change to
+  Railpack's default cannot move production to a new Python without a commit. CI and the
+  READMEs already say 3.13.
+
 ### Known, not fixed
 - **The new checks are phrase lists.** A past bowl result or a bye said without the matched
   wording ("BYU won during its week off") still passes; the event names on the sheet are what

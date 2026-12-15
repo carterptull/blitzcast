@@ -1132,6 +1132,17 @@ are phrase lists, so a paraphrase without the matched wording still passes. **Al
 drop last-game and seed facts from the sheet for postseason games; rejected because they are
 the most useful context a bowl or playoff preview has.
 
+## Pin production Python with `.python-version` (v1.3.3)
+
+Railway builds the API and both crons with Railpack, and the build log showed
+`python 3.13.18 railpack default (3.13)`: production was on 3.13 only because that was
+Railpack's default that day. `backend/.python-version` (Railway's root directory) now holds
+`3.13`, matching CI and the READMEs, so the minor version moves only with a commit and the
+pinned wheels (xgboost, scikit-learn, numpy) keep the interpreter they were tested on. Patch
+releases of 3.13 still arrive with each build. **Checked first:** the pin matches what all three
+services already run, so deploying it changes nothing. **Alternative:** a full `3.13.18` pin;
+rejected because security patches within 3.13 should not need a commit.
+
 ## Audit with `npm audit` as well as Dependabot (v1.3.2)
 
 A critical `cross-spawn` advisory and a high `ws` advisory were published in the first week
