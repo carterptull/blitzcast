@@ -272,10 +272,26 @@ _BYE_RESULT_RE = re.compile(
     r"\d{1,3}-\d{1,3}(?:\s+[\w'’-]+){0,4}?\s+(?:on|during)\s+(?:a|the|their|its|his)\s+bye\b",
     re.IGNORECASE,
 )
+# The market as a speaker. Not "Las Vegas" (a city or bowl), "record books" or
+# "against all odds".
 _MARKET_WORD_RE = re.compile(
-    r"\b(?:market|vegas|odds|books|sportsbooks?|oddsmakers|bookmakers|bettors)\b", re.IGNORECASE
+    r"\bmarket\b|(?<!las\s)\bvegas\b|\bthe\s+line\b(?!\s+of\s+scrimmage)|\bspreads?\b"
+    r"|\bbetting\b|\bmoneyline\b|(?<!record\s)\bbooks\b|\bsportsbooks?\b|\boddsmakers\b"
+    r"|\bbookmakers\b|\bbettors\b"
+    r"|(?<!all\s)(?<!against\s)(?<!beat\sthe\s)(?<!beats\sthe\s)(?<!defy\sthe\s)\bodds\b",
+    re.IGNORECASE,
 )
-_BOTH_RE = re.compile(r"\bboth\b", re.IGNORECASE)
+# The market and the model said together: "both", "the market and our model
+# agree", "the market, like our model". "and our model agrees, backing X at 92%"
+# after a market clause is the model's number.
+_BOTH_RE = re.compile(r"\b(?:both|alike)\b", re.IGNORECASE)
+_JOINED_RE = re.compile(
+    r"[\s,]*(?:and|like|with|along\s+with|as\s+well\s+as|as\s+does)\s+(?:our\s+|the\s+|its\s+)?",
+    re.IGNORECASE,
+)
+_EACH_RE = re.compile(r"\b(?:both|each)\b|\bteams\b", re.IGNORECASE)
+# A last game that was a bowl: "... in the Rose Bowl", not "beat Bowling Green".
+_LAST_GAME_BOWL_RE = re.compile(r"\sin\s.*\bBowl\b")
 
 
 def _seed_claims(text: str) -> list[tuple[re.Match, int]]:
@@ -1290,13 +1306,23 @@ def _bowl_result_reason(s: _Sentence, facts: GameFacts) -> str | None:
     last game was a bowl ("... in the Rose Bowl") with the same outcome."""
     for m in _BOWL_RESULT_RE.finditer(s.text):
         won = re.search(r"win|victor", m.group(0), re.IGNORECASE) is not None
-        side = _claimed_side(s, m.start(), m.end())
-        teams = [_team(facts, side)] if side else [facts.home, facts.away]
-        if not any(
-            "Bowl" in (t.last_game or "")
-            and (t.last_game or "").startswith("beat" if won else "lost")
-            for t in teams
-        ):
+
+        def had_it(team: TeamFacts, won: bool = won) -> bool:
+            last = team.last_game or ""
+            return bool(_LAST_GAME_BOWL_RE.search(last)) and last.startswith(
+                "beat" if won else "lost"
+            )
+
+        cs, ce = s.clause(m.start())
+        named = {x[2] for x in s.mentions if cs <= x[0] < ce}
+        side = s.side_at(m.start(), m.end())
+        if len(named) == 2 or _EACH_RE.search(s.text, cs, ce):
+            ok = had_it(facts.home) and had_it(facts.away)
+        elif side:
+            ok = had_it(_team(facts, side))
+        else:
+            ok = had_it(facts.home) or had_it(facts.away)
+        if not ok:
             return (
                 "says a team's last game was a bowl, but the fact sheet shows no such bowl "
                 "result for that team"
@@ -1310,7 +1336,8 @@ def _seed_comparison_reason(s: _Sentence, facts: GameFacts) -> str | None:
         higher = higher_seed(facts)
         if higher is None:
             return "compares seeds, but the fact sheet has no two different seeds"
-        side = _claimed_side(s, m.start(), m.end())
+        # side_at reads "X visits Y as the higher seed" as X, and "It is" as the subject.
+        side = s.side_at(m.start(), m.end())
         if side is None:
             continue
         says_higher = m.group(1).lower() in ("higher", "better")
@@ -1329,7 +1356,9 @@ def _market_percentage_reason(sentences: list[str]) -> str | None:
             if not markets:
                 continue
             between = sentence[markets[-1].end():pct.start()]
-            if not _MODEL_RE.search(between) or _BOTH_RE.search(between):
+            model = _MODEL_RE.search(between)
+            joined = model and _JOINED_RE.fullmatch(between, 0, model.start())
+            if not model or joined or _BOTH_RE.search(between):
                 return (
                     "gives the market a percentage, but the fact sheet has no market "
                     "percentage (only the model's)"

@@ -62,9 +62,22 @@ def test_bowl_result_must_match_the_team_and_the_outcome():
         FRISCO,
         home=replace(UNT, last_game="lost to Ohio 30-27 at a neutral site in the Rose Bowl"),
     )
-    for claim in ("Buffalo is coming off a bowl loss.", "North Texas is coming off a bowl win."):
+    for claim in (
+        "Buffalo is coming off a bowl loss.",
+        "North Texas is coming off a bowl win.",
+        "North Texas and Buffalo both bounce back from bowl-game losses.",
+        "Both teams bounce back from bowl losses.",
+    ):
         reason = check_narration(f"{FRISCO_BASE} {claim}", bowl)
         assert reason and "bowl" in reason, claim
+
+
+def test_bowling_green_is_not_a_bowl():
+    from dataclasses import replace
+
+    facts = replace(FRISCO, away=replace(BUF, last_game="lost to Bowling Green 31-20 at home"))
+    reason = check_narration(f"{FRISCO_BASE} Buffalo is coming off a bowl loss.", facts)
+    assert reason and "bowl" in reason
 
 
 IU = _team("Indiana", "Indiana Hoosiers", "IU", "Hoosiers", record="11-2", seed=9, rank=8)
@@ -103,6 +116,18 @@ def test_right_team_called_the_higher_seed_passes():
         "Indiana has the worse seed.",
     ):
         assert check_narration(f"{CFP_BASE} {claim}", CFP) is None, claim
+
+
+def test_seed_phrase_after_the_object_is_said_of_the_subject():
+    """Code review: "X visits Y as the higher seed" is about X, and a pronoun carries
+    the subject from the previous sentence."""
+    for claim in (
+        "Indiana visits BYU as the higher seed.",
+        "Indiana travels west. It is the higher seed.",
+    ):
+        reason = check_narration(f"{CFP_BASE} {claim}", CFP)
+        assert reason and "seed" in reason, claim
+    assert check_narration(f"{CFP_BASE} BYU hosts Indiana as the higher seed.", CFP) is None
 
 
 def test_seed_comparison_without_seeds_fails():
@@ -145,6 +170,9 @@ def test_model_percentage_given_to_the_market_fails():
         "The market has the Giants at 59%.",
         "The odds give the Giants 59%.",
         "Even the bettors have the Giants at 59%.",
+        "The market and our model agree on the Giants at 59%.",
+        "The market, like our model, has the Giants at 59%.",
+        "The spread implies the Giants at 59%.",
     ):
         reason = check_narration(text, GIANTS)
         assert reason and "market" in reason, text
@@ -155,8 +183,22 @@ def test_model_percentage_beside_market_talk_passes():
     for text in (
         "Our model likes the Giants at 59%, with the Giants favored by 2.5.",
         "The market favors the Giants by 2.5, and our model has them at 59%.",
+        "Against all odds, the Giants sit at 59% in our model, laying 2.5 points.",
+        # A live preview: the 59% is plainly the model's.
+        "The betting market has the Giants as a 2.5-point favorite, and our model agrees, "
+        "backing the Giants at 59%.",
+        "The Giants are favored by 2.5 and want a place in the record books: 59% in our model.",
     ):
         assert check_narration(text, GIANTS) is None, text
+
+
+def test_las_vegas_in_a_name_is_not_the_market():
+    facts = _facts(
+        MISS, USC, 0.4642, -1.5, is_neutral_site=True, venue="Allegiant Stadium in Las Vegas",
+        occasion="Las Vegas Bowl, neutral site", matchup_note="Las Vegas Bowl, neutral site",
+    )
+    text = "Our model backs USC, favored by 1.5. In the Las Vegas Bowl, USC gets 54%."
+    assert check_narration(text, facts) is None
 
 
 ARIZ = _team("Arizona", "Arizona Wildcats", "ARIZ", "Wildcats", record="9-3")

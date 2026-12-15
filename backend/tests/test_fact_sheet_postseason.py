@@ -263,6 +263,21 @@ def test_big_12_last_meeting_keeps_its_name(db):
     assert _build(db, "2026_01_BUF_KC").last_meeting.endswith("in the 2025 Big 12 Championship")
 
 
+def test_last_meeting_title_event_carries_no_feed_score(db):
+    """Code review: a score in a conference name must not reach the Last meeting line."""
+    from app.models import Team
+
+    _add_game(db, "2025_15_BUF_KC", "KC", "BUF", season=2025, week=15,
+              when=datetime(2025, 12, 6, 20, 0, tzinfo=UTC), scores=(27, 20))
+    g = db.get(Game, "2025_15_BUF_KC")
+    for team in (db.get(Team, g.home_team_id), db.get(Team, g.away_team_id)):
+        team.conference = "Mountain 10-2"
+    _occasion(db, "2025_15_BUF_KC", season_type="regular", round_="conf_championship",
+              event="Mountain Championship")
+    meeting = _build(db, "2026_01_BUF_KC").last_meeting
+    assert "10-2" not in meeting and meeting.endswith("in the 2025 Mountain Championship")
+
+
 def test_event_text_must_name_a_bowl():
     """PS-B1: feed text reaches the prompt only as a bowl name (ends in Bowl or Classic)."""
     from app.services.fact_sheet import _event_text

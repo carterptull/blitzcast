@@ -487,7 +487,8 @@ def _last_meeting(db: Session, game: Game) -> str | None:
         name = _bowl_part(prior.event_name) or event
         when = f"in the {prior.season} {name}" if name else f"in the {prior.season} postseason"
     elif prior.round == "conf_championship" and _place(prior.home_team.conference, 40):
-        when = f"in the {prior.season} {_place(prior.home_team.conference, 40)} Championship"
+        conference = _without_scores(_place(prior.home_team.conference, 40))
+        when = f"in the {prior.season} {conference} Championship"
     else:
         when = f"in Week {prior.week} of {prior.season}"
     if hs == as_:
