@@ -193,4 +193,4 @@ reason. A vandalized value that still looks like a plausible Title Case stadium 
 shown as the venue; the check limits what can be said about it.
 
 ---
-_Last updated: 2026-12-15 · reflects v1.3.3_
+_Last updated: 2026-12-15 · reflects v1.3.4_
