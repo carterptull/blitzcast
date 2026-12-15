@@ -28,7 +28,7 @@ flowchart TB
     end
 
     clean["_call_api() then plain_punctuation()<br/><small>surrounding markdown symbols stripped<br/>em dash, en dash, figure dash, horizontal bar and minus sign become commas, spacing tidied</small>"]
-    check{"check_narration()<br/><small>output: no invisible control or format character (zero-width, bidi, tag), then read after NFKC: no URL, domain, handle, slash, dot com or hxxp,<br/>no long digit run, phone-like or vanity number such as 1-800-PICKS, Latin-1 letters only<br/>shape: length, sentence count, banned phrases, spelled-out numbers, CFB injury talk<br/>percentages: each one matches the model's number for that team<br/>names: every capitalized word is on the fact sheet or is a plain word<br/>facts: scores, records, streaks and ranks are on the trusted sheet text and belong to that team<br/>seeds: No. N seed, N seed or N-seed must be a seed on the sheet and belong to that team, and NFL sheets carry none<br/>market: favorite, underdog, line and total match the sheet<br/>comparison: more, less or level than the market matches the sheet's Model vs market line, and well ahead needs 8 points<br/>model: pick and favorite wording match the model<br/>no-pick wording about the model (coin flip, toss-up, too close to call) is rejected, and within 1 point of even the draft must name the model's pick<br/>injuries: a listed player is not pinned on the other team</small>"}
+    check{"check_narration()<br/><small>output: no invisible control or format character (zero-width, bidi, tag), then read after NFKC: no URL, domain, handle, slash, dot com or hxxp,<br/>no long digit run, phone-like or vanity number such as 1-800-PICKS, Latin-1 letters only<br/>shape: length, sentence count, banned phrases, spelled-out numbers, CFB injury talk<br/>percentages: each one matches the model's number for that team<br/>names: every capitalized word is on the fact sheet or is a plain word<br/>facts: scores, records, streaks and ranks are on the trusted sheet text and belong to that team<br/>seeds: No. N seed, N seed or N-seed must be a seed on the sheet and belong to that team, higher or lower seed must name the right team, and NFL sheets carry none<br/>history: a past bowl result needs a bowl as a last game on the sheet, and no game result falls on a bye<br/>market: favorite, underdog, line and total match the sheet<br/>comparison: more, less or level than the market matches the sheet's Model vs market line, and well ahead needs 8 points, and no percentage is said of the market<br/>model: pick and favorite wording match the model<br/>no-pick wording about the model (coin flip, toss-up, too close to call) is rejected, and within 1 point of even the draft must name the model's pick<br/>injuries: a listed player is not pinned on the other team</small>"}
     again{"Attempt 3 reached?"}
     wait["Try again<br/><small>after a rejection, the draft plus the rule it broke, fenced in checker_note tags, is sent back<br/>after a transient API error, wait 2s</small>"]
     accept(["✅ Store the AI draft"])
@@ -137,12 +137,15 @@ our own `season_type`, `round` and `event_name` fields, never the feed's prose, 
 "interconference" or "X at Y" matchup note. Each CFP team's seed sits on its own block ("Seed:
 No. 3") rather than in the occasion line, so a seed cannot float free of its team, and
 `check_narration` rejects a seed that is not on the sheet or is said of the other team; an NFL
-sheet has no seeds, so any NFL seed claim fails. Records are regular season only, with the
+sheet has no seeds, so any NFL seed claim fails. A "Higher seed" line names the team with the
+smaller seed, and higher, lower, better or worse seed wording must name that team the right way.
+A team's last game names its event when it was a title, bowl or playoff game, and a past bowl
+result is rejected unless a last game on the sheet was a bowl. Records are regular season only, with the
 playoff record on its own line. A feed event name reaches the sheet only through `_event_text`:
 it was already cleaned at ingest, and here every digit-bearing word and score is dropped and the
 rest must read like a Title Case name, so feed digits never back a number claim and
-instruction-like prose never reaches the prompt ("68 Ventures Bowl" reads "Ventures Bowl" on
-the sheet). Every published postseason game is predicted daily, but a game more than 7 days out
+instruction-like prose never reaches the prompt. A name that would lose a bare number ("68
+Ventures Bowl") is left out rather than shortened to a wrong name. Every published postseason game is predicted daily, but a game more than 7 days out
 skips Claude and the kept step and gets the template, so a month of bowls costs no daily calls.
 See "Feed event names are gated before the fact sheet" and "Claude narrates only games within 7
 days" in [`DECISIONS.md`](../DECISIONS.md).
@@ -190,4 +193,4 @@ reason. A vandalized value that still looks like a plausible Title Case stadium 
 shown as the venue; the check limits what can be said about it.
 
 ---
-_Last updated: 2026-12-07 · reflects v1.3.2_
+_Last updated: 2026-12-15 · reflects v1.3.3_

@@ -6,6 +6,38 @@ follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-15
+
+A patch release for booth previews that were live and false, found in a 2026-12-15 check of
+bowl week. No model change, no migration and no API change: `MODEL_VERSION` stays `1.0.0` /
+`cfb-1.0.0`. The first CFB and NFL crons after the deploy re-check every stored preview
+against the new rules, so the wrong ones are rewritten or replaced by the template.
+
+### Fixed
+- **Conference title losses called bowl losses.** The Frisco Football Classic preview said
+  North Texas and Buffalo were bouncing back from "bowl-game losses"; both lost conference
+  title games. A team's last game on the fact sheet now names the event ("lost to UTSA 39-38
+  on the road in the American Championship"), and `check_narration` rejects a past bowl result
+  unless a last game on the sheet was a bowl.
+- **The wrong team called the higher seed.** The Indiana at BYU preview called No. 9 Indiana
+  the higher seed over No. 8 BYU. The sheet now names the higher seed, and higher, lower,
+  better or worse seed wording is checked against the seeds (an NFL sheet carries none).
+- **A win "on a bye week".** The same preview said BYU beat Cincinnati 42-10 "on a bye week".
+  A game result placed on a bye is rejected.
+- **The model's percentage given to the market.** The Browns at Giants preview said "the market
+  and our model both like New York at 59%"; 59% is the model's number. The sheet has no market
+  percentage, so a percentage said of the market is rejected.
+- **Template openers.** "In the The Onion Holiday Bowl" no longer doubles the article. "68
+  Ventures Bowl" read "In the Ventures Bowl", because feed digits never reach the sheet; an
+  event name holding a bare number is now left out rather than shortened. With no line posted,
+  the Las Vegas Bowl preview opens without the bowl's name, as it already did without the
+  venue, so it keeps the full template instead of one sentence.
+
+### Known, not fixed
+- **The new checks are phrase lists.** A past bowl result or a bye said without the matched
+  wording ("BYU won during its week off") still passes; the event names on the sheet are what
+  keep the booth from guessing.
+
 ## [1.3.2] — 2026-12-07
 
 A dependency security release for the lint and test tooling. No change to app code or

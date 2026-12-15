@@ -65,4 +65,4 @@ at all, in which case the batch stores a deterministic template instead.
 | How is it hosted and secured? | [`deployment-security.md`](deployment-security.md) |
 
 ---
-_Last updated: 2026-12-07 · reflects v1.3.2_
+_Last updated: 2026-12-15 · reflects v1.3.3_
