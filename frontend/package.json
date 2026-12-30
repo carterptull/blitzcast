@@ -41,7 +41,12 @@
     "sharp": "^0.35.5",
     "source-map-js": "^1.2.2",
     "glob": "^14.0.9",
-    "parse5": "^8.1.1",
+    "jsdom": {
+      "parse5": "^8.1.1"
+    },
+    "@types/jsdom": {
+      "parse5": "^8.1.1"
+    },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.25"
     },

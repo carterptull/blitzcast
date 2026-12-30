@@ -14,11 +14,13 @@ change: `MODEL_VERSION` stays `1.0.0` / `cfb-1.0.0`. `npm audit` and
 
 ### Security
 - `pyarrow` 25.0.1 to 26.0.1 (backend). Fixes GHSA-9v8h-qqgm-4m35 (critical), an
-  out-of-bounds write in the Brotli decoder bundled in the wheel. The app only reads Parquet
-  files it wrote itself. Dependabot raised no alert for it.
+  out-of-bounds write in the Brotli decoder bundled in the wheel. Exposure was low: here
+  `pyarrow` only writes the feature cache and converts `polars` frames, and the nflverse
+  Parquet downloads are read by `polars` itself. Dependabot raised no alert for it.
 - `semver` 7.8.5 to 7.8.6 and 6.3.1 to 6.3.2 (lockfile only). Fixes GHSA-rfgr-cjwv-66j6
   (moderate, denial of service). One copy ships, under `sharp`.
-- `parse5` 7.3.0 to 8.1.1 (jest's jsdom environment, by `overrides`). Fixes
+- `parse5` 7.3.0 to 8.1.1 (jest's jsdom environment, by `overrides` scoped to `jsdom` and
+  `@types/jsdom`; the test setup now needs Node 22.12 or later). Fixes
   GHSA-wp8c-jm64-5g84 (high, denial of service).
 - `minimatch` 11.0.13 to 11.0.26 under `typescript-estree`, `glob` and `test-exclude` (the
   1.3.4 override floor moves to 11.0.25). Fixes GHSA-p9q2-3w37-w9wr (moderate).
