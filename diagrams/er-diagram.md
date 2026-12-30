@@ -171,4 +171,4 @@ poll, published after the title game) are never loaded, and readers ignore any r
 later.
 
 ---
-_Last updated: 2026-12-15 · reflects v1.3.4_
+_Last updated: 2026-12-29 · reflects v1.3.5_

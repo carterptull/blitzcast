@@ -162,7 +162,7 @@ Full setup + env vars: [README.md](./README.md) and
   build from; change it together with CI's `python-version`.
 - **npm `overrides`** in `frontend/package.json` patch transitive
   advisories. Scope a major-version override to the packages that consume
-  it (`glob` 14 and `minimatch` 11 for jest and typescript-estree), never
+  it (`glob` 14 and `minimatch` 11 for jest and typescript-estree, `parse5` 8 for jsdom), never
   eslint's own `minimatch` 3, and drop an entry once its parent asks for
   the patched version itself. Check with `npm audit` and
   `npm audit --omit=dev` as well as Dependabot.

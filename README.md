@@ -93,7 +93,7 @@ Full report: `backend/ml/reports/backtest_cfb.md`.
 
 ## Quick start (local)
 
-Requires Node 22+, Python 3.13, Docker Desktop.
+Requires Node 22.12+, Python 3.13, Docker Desktop.
 
 ```powershell
 # 1. Database

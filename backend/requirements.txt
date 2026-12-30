@@ -13,7 +13,7 @@ xgboost==3.4.1
 shap==0.52.0
 joblib==1.5.3
 matplotlib==3.11.1
-pyarrow==25.0.1
+pyarrow==26.0.1
 nflreadpy==0.1.5
 requests==2.34.2
 python-dotenv==1.2.3
