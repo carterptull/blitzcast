@@ -6,6 +6,23 @@ follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.5] — 2026-12-29
+
+A dependency security release. No change to app code or behavior, no migration and no API
+change: `MODEL_VERSION` stays `1.0.0` / `cfb-1.0.0`. `npm audit` and
+`npm audit --omit=dev` both report 0 vulnerabilities.
+
+### Security
+- `pyarrow` 25.0.1 to 26.0.1 (backend). Fixes GHSA-9v8h-qqgm-4m35 (critical), an
+  out-of-bounds write in the Brotli decoder bundled in the wheel. The app only reads Parquet
+  files it wrote itself. Dependabot raised no alert for it.
+- `semver` 7.8.5 to 7.8.6 and 6.3.1 to 6.3.2 (lockfile only). Fixes GHSA-rfgr-cjwv-66j6
+  (moderate, denial of service). One copy ships, under `sharp`.
+- `parse5` 7.3.0 to 8.1.1 (jest's jsdom environment, by `overrides`). Fixes
+  GHSA-wp8c-jm64-5g84 (high, denial of service).
+- `minimatch` 11.0.13 to 11.0.26 under `typescript-estree`, `glob` and `test-exclude` (the
+  1.3.4 override floor moves to 11.0.25). Fixes GHSA-p9q2-3w37-w9wr (moderate).
+
 ## [1.3.4] — 2026-12-15
 
 A dependency security release for the lint and test tooling. No change to app code or

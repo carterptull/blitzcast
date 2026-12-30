@@ -1174,3 +1174,15 @@ only, with no `overrides` entry to maintain. **Released during the bowl season f
 app code changes, and the shipped dependencies are untouched. **Alternative:** wait until
 after the bowls; rejected because the change cannot alter what visitors see and the
 critical one affects Windows, which this project is developed on.
+
+## Force `parse5` 8 under jsdom, and do not take same-day releases (v1.3.5)
+
+`parse5`'s fix exists only in 8.1.1, while jsdom 26 (the newest one
+`jest-environment-jsdom` accepts) asks for `^7`. `parse5` 8 is ESM only and jsdom loads it
+with `require`, which the Node versions used here and in CI support; the suite, with and
+without coverage, passes on it. **Alternative:** accept the advisory as dev only; rejected
+because the override is one line and the tests exercise it. `pyarrow` moves a major version
+for the bundled Brotli fix; it is not one of the packages the committed model artifacts
+depend on. **Release age:** `minimatch` 11.0.31 was under a day old when we updated, so the
+lockfile was resolved with `npm update --before` to take releases at least a few days old
+(11.0.26). Take a same-day release only if it is the only patched one.
